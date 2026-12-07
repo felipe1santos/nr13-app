@@ -49,6 +49,8 @@ export const FOLHA_DA_SECAO = {
   capa: ['CAPA.HTML'],
   sumario: ['SUMARIO.HTML'],
   identificacao: ['PLACA.HTML'],
+  // 07/12/2026 · seção 3.1 — prancha com a perspectiva 3D. Só vetorial.
+  croqui: ['CROQUI-EQUIPAMENTO.HTML'],
   categorizacao: ['CLASSIFICACAO-RISCO.HTML'],
   dadosTecnicos: ['PRONTUARIO.HTML'],
   resumoCalculos: ['RESUMO-MEMORIAL.HTML'],

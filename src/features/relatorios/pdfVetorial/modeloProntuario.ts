@@ -7,6 +7,7 @@ import { numeroBr, numeroDoStorage, pontosUltrassom, textoOu, type FotoModelo } 
 import { FATORES_CONVERSAO, formatarValor, unidadeValida } from '../../../calc/unidades';
 import { espessuraDoProntuarioSalvo, type EspessuraProntuario } from '../../prontuarios/espessuraProntuario';
 import { rotuloClasseFluido, rotuloTipoEquipamento } from './rotulos';
+import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo } from '../../modelador/pranchaCroqui';
 
 /**
  * Fase 12 · o MODELO do PRONTUÁRIO — a ponte de dados das 6 folhas.
@@ -192,7 +193,20 @@ export interface ModeloProntuario {
   };
 
   /** SVGs do croqui 2D. Desenho, não fotografia — vira imagem só na hora de pintar. */
-  croqui: { longitudinal: string | null; transversal: string | null; detalheTampo: string | null };
+  croqui: {
+    longitudinal: string | null;
+    transversal: string | null;
+    detalheTampo: string | null;
+    /**
+     * 07/12/2026 · perspectiva 3D de CONTROLE (SVG) gerada do modelo do croqui
+     * (`nr13_modelo3d_`) — mesmas medidas e bocais do 2D. `null` sem modelo.
+     */
+    perspectiva: string | null;
+  };
+  /** 07/12/2026 · "DIMENSÕES DE PROJETO" da prancha, do modelo do croqui. */
+  dimensoesProjeto: [string, string | null][];
+  /** 07/12/2026 · "DADOS DO EQUIPAMENTO" ao lado da perspectiva — das MESMAS fontes das outras folhas. */
+  dadosPrancha: [string, string | null][];
   dimensoes: DimensaoLinha[];
   folhaDados: FolhaDadosProntuario;
 
@@ -364,6 +378,7 @@ export function montarModeloProntuario(tag: string, fontes: FontesProntuario = {
   const croqui = ler<{ longitudinal?: string; transversal?: string; detalheTampo?: string }>(`nr13_croqui2d_${tag}`) ?? {};
   const folhaDados = ler<Record<string, unknown>>(`nr13_folha_dados_${tag}`) ?? {};
   const fotos = ler<{ capa?: string; fotos?: { base64?: string; descricao?: string }[] }>(`nr13_fotos_${tag}`) ?? {};
+  const modelo3d = ler<unknown>(`nr13_modelo3d_${tag}`);
 
   const tipo = textoOu(txt(info.tipo), 'vaso');
 
@@ -511,7 +526,26 @@ export function montarModeloProntuario(tag: string, fontes: FontesProntuario = {
       longitudinal: txt(croqui.longitudinal),
       transversal: txt(croqui.transversal),
       detalheTampo: txt(croqui.detalheTampo),
+      perspectiva: tipo === 'vaso' ? perspectivaDoModelo(modelo3d) : null,
     },
+    dimensoesProjeto: tipo === 'vaso' && modeloVasoValido(modelo3d) ? dimensoesDeProjeto(modelo3d) : [],
+    dadosPrancha: [
+      ['FABRICANTE', txt(info.fabricante)],
+      ['ANO DE FABRICAÇÃO', txt(dados.dataFabricacao ?? info.ano)],
+      ['Nº DE SÉRIE', txt(dados.nroSerie ?? info.numeroSerie)],
+      ['CÓDIGO DE PROJETO', txt(dados.codigoProjeto ?? info.codigoProjeto)],
+      ['PRESSÃO DE PROJETO', txt(dados.pressaoProjeto)],
+      [`PMO (${FATORES_CONVERSAO[unidade].labelPressao})`, naUnidade(numeroDoStorage(info.pmoAdotadaMpa))],
+      [`PMTA (${FATORES_CONVERSAO[unidade].labelPressao})`, naUnidade(pmtaMpa)],
+      [`PTH (${FATORES_CONVERSAO[unidade].labelPressao})`, naUnidade(pthMpa)],
+      ['TEMPERATURA DE PROJETO (°C)', txt(dados.tempProjeto)],
+      ['MATERIAL DO CORPO', txt(dados.fundoCorpo)],
+      ['MATERIAL DO TAMPO', txt(dados.tampa)],
+      ['MARGEM DE CORROSÃO (mm)', txt(dados.sobreespessura)],
+      ['FLUIDO DE OPERAÇÃO', txt(cat.fluido ?? info.fluido)],
+      ['VOLUME (m³)', txt(dados.dimensoes?.[0]?.volume ?? cat.volume)],
+      ['CATEGORIA NR-13', txt(dados.categoria ?? cat.catFinal)],
+    ],
     // `numeroBr ?? txt`: o campo é livre, e o usuário pode digitar "2 × 500"
     // ou "s/ tampo". Número vira pt-BR; o que não for número passa intacto,
     // em vez de virar travessão.

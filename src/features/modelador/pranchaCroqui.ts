@@ -1,0 +1,73 @@
+/**
+ * 07/12/2026 · conteúdo da prancha "Croqui do equipamento" (prontuário e
+ * relatório). Puro: recebe o `ModeloVaso` já lido e devolve o que a folha
+ * imprime. Nenhuma fonte nova — o modelo é o do editor de croqui 2D
+ * (`nr13_modelo3d_<TAG>`), que já nasce pré-preenchido pelo memorial.
+ */
+import { gerarPerspectivaControle } from './croqui3dControle';
+import { comprimentoTotalMm, dimensoesTampo, num } from './geometriaVaso';
+import type { ModeloVaso, TampoModelo } from './tiposModelador';
+
+const mm = (v: number | null, casas = 0): string | null =>
+  v === null || !Number.isFinite(v)
+    ? null
+    : `${v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })} mm`;
+
+function tampoPorExtenso(t: TampoModelo): string | null {
+  const nome =
+    t.tipo === 'eliptico'
+      ? 'Elíptico 2:1'
+      : t.tipo === 'toriesferico'
+        ? 'Toriesférico'
+        : t.tipo === 'hemisferico'
+          ? 'Hemisférico'
+          : t.tipo === 'plano'
+            ? 'Plano'
+            : null;
+  if (!nome) return null;
+  const e = num(t.espessura);
+  return e === null ? nome : `${nome}, e = ${mm(e, e % 1 ? 1 : 0)}`;
+}
+
+const SUPORTE: Record<string, string> = { saia: 'Saia', pes: 'Pés', selas: 'Selas', nenhum: 'Sem suporte' };
+
+/** É um modelo de croqui com as medidas mínimas para desenhar? */
+export function modeloVasoValido(m: unknown): m is ModeloVaso {
+  if (!m || typeof m !== 'object') return false;
+  const v = m as Partial<ModeloVaso>;
+  return !!v.tampo1 && !!v.tampo2 && !!v.suporte && Array.isArray(v.bocais);
+}
+
+/** "DIMENSÕES DE PROJETO": pares rótulo → valor, na ordem da folha. */
+export function dimensoesDeProjeto(m: ModeloVaso): [string, string | null][] {
+  const D = num(m.diametroInterno);
+  const tc = num(m.espessuraCasco);
+  const L = num(m.comprimentoCilindro);
+  const total = comprimentoTotalMm(m);
+  const vertical = m.orientacao !== 'horizontal';
+  const prof = (t: TampoModelo) => (D === null ? null : dimensoesTampo(t.tipo, D, num(t.espessura) ?? 0).profundidade);
+  return [
+    ['Ø INTERNO', mm(D)],
+    ['Ø EXTERNO', mm(D !== null && tc !== null ? D + 2 * tc : null)],
+    ['COMPRIMENTO DO CASCO', mm(L)],
+    ['COMPRIMENTO TOTAL', mm(total)],
+    ['ESPESSURA DO CASCO', mm(tc, tc !== null && tc % 1 ? 2 : 0)],
+    ['Nº DE VIROLAS', m.virolas === '' || m.virolas === undefined ? null : String(m.virolas)],
+    [vertical ? 'TAMPO SUPERIOR' : 'TAMPO ESQUERDO', tampoPorExtenso(m.tampo1)],
+    [vertical ? 'TAMPO INFERIOR' : 'TAMPO DIREITO', tampoPorExtenso(m.tampo2)],
+    [vertical ? 'ALTURA DO TAMPO SUP.' : 'PROF. TAMPO ESQ.', mm(prof(m.tampo1))],
+    [vertical ? 'ALTURA DO TAMPO INF.' : 'PROF. TAMPO DIR.', mm(prof(m.tampo2))],
+    ['ORIENTAÇÃO', vertical ? 'Vertical' : 'Horizontal'],
+    ['SUPORTE', SUPORTE[m.suporte.tipo] ?? null],
+  ];
+}
+
+/** A perspectiva de controle do modelo (SVG), ou `null` sem medidas. */
+export function perspectivaDoModelo(m: unknown): string | null {
+  if (!modeloVasoValido(m)) return null;
+  return gerarPerspectivaControle(m)?.svg ?? null;
+}
+
+export const NOTA_ILUSTRATIVA =
+  'Vista em perspectiva ilustrativa, sem escala, gerada a partir do modelo do croqui. ' +
+  'Valores dimensionais conforme memória de cálculo e vistas cotadas.';

@@ -10,6 +10,9 @@ export const DOCUMENTOS_DISPONIVEIS = [
   'CAPA.html',
   'SUMARIO.html',
   'PLACA.html',
+  // 07/12/2026 · seção 3.1 "Croqui do equipamento" (perspectiva 3D + vistas
+  // 2D cotadas + dados). Só vetorial — ver `FOLHAS_SO_VETORIAIS`.
+  'CROQUI-EQUIPAMENTO.html',
   'CLASSIFICACAO-RISCO.html', // Caracterização — vem ANTES do Prontuário (markdown)
   'PRONTUARIO.html',
   'RESUMO-MEMORIAL.html',
@@ -40,6 +43,7 @@ export const DOCUMENTOS_DISPONIVEIS = [
  */
 export const FOLHAS_SO_VETORIAIS: ReadonlySet<string> = new Set([
   'RELATORIO-IMAGENS.html',
+  'CROQUI-EQUIPAMENTO.html',
   'ENSAIO-ACUMULACAO.html',
   // 22/10/2026 · as folhas do relatório de caldeira (gerador vetorial próprio).
   'CALD-PRONTUARIO.html',

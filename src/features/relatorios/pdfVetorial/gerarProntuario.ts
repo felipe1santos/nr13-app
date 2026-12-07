@@ -77,7 +77,7 @@ function emitir(doc: Documento, m: ModeloProntuario): void {
  * rasterizado em 1× vira uma linha serrilhada. Falhar aqui devolve `null`, e a
  * folha diz que o croqui não pôde ser convertido em vez de desenhar outra coisa.
  */
-async function svgParaPng(svg: string, larguraPx = 1800): Promise<{ png: string; proporcao: number } | null> {
+export async function svgParaPng(svg: string, larguraPx = 1800): Promise<{ png: string; proporcao: number } | null> {
   if (svg.startsWith('data:image')) {
     // PNG legado: mede a proporção real dele, sem assumir nada.
     try {
@@ -126,7 +126,7 @@ async function svgParaPng(svg: string, larguraPx = 1800): Promise<{ png: string;
  * as linhas vão juntos, exatamente como o editor os desenhou. Falhar devolve
  * `null`, e a folha usa a versão deitada.
  */
-async function girar90(png: string): Promise<{ png: string; proporcao: number } | null> {
+export async function girar90(png: string): Promise<{ png: string; proporcao: number } | null> {
   try {
     const img = await new Promise<HTMLImageElement>((res, rej) => {
       const i = new Image();
@@ -165,9 +165,10 @@ export async function gerarProntuarioVetorial(tag: string, fontes: FontesProntua
     ['vista longitudinal', modelo.croqui.longitudinal],
     ['vista transversal', modelo.croqui.transversal],
     ['detalhe do tampo', modelo.croqui.detalheTampo],
+    ['perspectiva', modelo.croqui.perspectiva],
   ] as [string, string | null][]) {
     if (!svg) continue;
-    const convertido = await svgParaPng(svg);
+    const convertido = await svgParaPng(svg, nome === 'perspectiva' ? 1400 : 1800);
     if (convertido) {
       cache.set(svg, convertido);
       // A vista longitudinal de um vaso é uma faixa larga e baixa: numa coluna

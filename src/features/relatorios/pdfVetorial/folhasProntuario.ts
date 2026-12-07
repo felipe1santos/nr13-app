@@ -8,6 +8,8 @@ import { formulaDoLatex } from './latexMemorial';
 import type { FolhaDadosProntuario, ModeloProntuario } from './modeloProntuario';
 import { COLUNAS_DIMENSAO, rotulosDimensoes } from '../../prontuarios/rotulosDimensoes';
 import { NR13_REFERENCIA } from '../../normas/nr13';
+import { NOTA_ILUSTRATIVA } from '../../modelador/pranchaCroqui';
+import { FAMILIA } from './carlito';
 
 /**
  * O PRONTUÁRIO — modelo próprio, em 4 ou 5 folhas.
@@ -346,22 +348,11 @@ export function folhaProntCroqui(doc: Documento, m: ModeloProntuario): void {
   // Esta é a única que abre folha: a prancha de vistas precisa da altura
   // inteira, e espremê-la no que sobrou da página anterior devolveria o
   // croqui-risco que a prancha veio consertar.
-  doc.tituloFolha = 'Croqui 2D cotado';
+  doc.tituloFolha = 'Croqui do equipamento';
   doc.novaFolha();
-  doc.banner('4. CROQUI 2D COTADO E DIMENSÕES');
+  doc.banner('4. CROQUI DO EQUIPAMENTO E DIMENSÕES');
 
-  const vistas: [string, string | null][] = [
-    ['VISTA LONGITUDINAL', m.croqui.longitudinal],
-    ['VISTA TRANSVERSAL', m.croqui.transversal],
-    ['DETALHE DO TAMPO', m.croqui.detalheTampo],
-  ];
-  const presentes = vistas.filter(([, svg]) => !!svg);
-
-  if (presentes.length === 0) {
-    doc.texto('Croqui não gerado para este equipamento.', { tamanho: FONTE.nota, cor: COR.nota, espacoAntes: 3 });
-  } else {
-    desenharPranchaDeVistas(doc, m, presentes);
-  }
+  desenharPranchaCroqui(doc, m);
 
   if (m.dimensoes.length > 0) {
     doc.y += 2;
@@ -527,7 +518,7 @@ export function folhaProntMemorial(doc: Documento, m: ModeloProntuario, numero =
  */
 function desenharPranchaDeVistas(
   doc: Documento,
-  m: ModeloProntuario,
+  m: PranchaFonte,
   presentes: [string, string | null][],
 ): void {
   const alturaTabela = m.dimensoes.length > 0 ? 14 + m.dimensoes.length * 6 : 0;
@@ -565,7 +556,7 @@ function desenharPranchaDeVistas(
   const chavePrincipal =
     girada && areaNa(girada) > areaNa(cache?.get(principal[1]!)) ? `${principal[1]}#girado` : principal[1]!;
 
-  doc.faixa(principal[0]);
+  doc.faixaEm(principal[0], { x: CAIXA.x, largura: larguraEsq });
   desenharCroqui(doc, chavePrincipal, alturaUtil, { x: CAIXA.x, largura: larguraEsq, y: doc.y });
 
   const alturaCada = (alturaPrancha - alturaFaixa * auxiliares.length) / auxiliares.length;
@@ -613,10 +604,117 @@ function desenharCroqui(
   if (!caixa) doc.y += altura;
 }
 
+/**
+ * O que a prancha "Croqui do equipamento" precisa — o prontuário e o relatório
+ * (seção 3.1) entregam isto das MESMAS chaves (`nr13_modelo3d_`,
+ * `nr13_croqui2d_`, ficha, prontuário).
+ */
+export interface PranchaFonte {
+  croqui: {
+    longitudinal: string | null;
+    transversal: string | null;
+    detalheTampo: string | null;
+    perspectiva: string | null;
+  };
+  dimensoesProjeto: [string, string | null][];
+  dadosPrancha: [string, string | null][];
+  /** Só para reservar a altura da tabela "Dimensões reais" do prontuário. */
+  dimensoes: { length: number };
+}
+
+/**
+ * 07/12/2026 · a prancha: dimensões de projeto, perspectiva 3D com os dados
+ * do equipamento ao lado, e as vistas 2D cotadas abaixo (ou na folha
+ * seguinte, se não couberem — nunca espremidas). Quem chama já abriu a folha
+ * e o banner.
+ */
+export function desenharPranchaCroqui(doc: Documento, m: PranchaFonte): void {
+  if (m.dimensoesProjeto.length > 0) {
+    doc.faixa('DIMENSÕES DE PROJETO');
+    tabelaChaveValor(doc, m.dimensoesProjeto);
+  }
+  desenharPerspectivaComDados(doc, m);
+
+  const vistas: [string, string | null][] = [
+    ['VISTA LONGITUDINAL', m.croqui.longitudinal],
+    ['VISTA TRANSVERSAL', m.croqui.transversal],
+    ['DETALHE DO TAMPO', m.croqui.detalheTampo],
+  ];
+  const presentes = vistas.filter(([, svg]) => !!svg);
+
+  if (presentes.length === 0) {
+    doc.texto('Croqui não gerado para este equipamento.', { tamanho: FONTE.nota, cor: COR.nota, espacoAntes: 3 });
+  } else {
+    // As vistas cotadas pedem altura: sem ~95 mm livres, vão para a folha seguinte.
+    doc.garantirEspaco(95);
+    desenharPranchaDeVistas(doc, m, presentes);
+  }
+}
+
+/**
+ * A perspectiva (à esquerda, ~58%) e o quadro "DADOS DO EQUIPAMENTO" (à
+ * direita) lado a lado. Sem perspectiva rasterizada, só o quadro, em largura
+ * inteira — nunca um desenho genérico no lugar.
+ */
+function desenharPerspectivaComDados(doc: Documento, m: PranchaFonte): void {
+  const cache = (doc as unknown as { __croquis?: Map<string, { png: string; proporcao: number }> }).__croquis;
+  const persp = m.croqui.perspectiva ? cache?.get(m.croqui.perspectiva) : undefined;
+  const dados = m.dadosPrancha;
+  if (!persp) {
+    if (m.croqui.perspectiva || dados.some(([, v]) => v)) {
+      doc.faixa('DADOS DO EQUIPAMENTO');
+      tabelaChaveValor(doc, dados);
+    }
+    return;
+  }
+  const passoLinha = 5.2;
+  const alturaFaixa = 6.4;
+  const alturaQuadro = alturaFaixa + dados.length * passoLinha;
+  // A linha tem a altura do quadro de dados (mín. 70 mm): o que sobra da
+  // folha fica para as vistas cotadas, que assim cabem na MESMA prancha.
+  const altura = Math.max(alturaQuadro, 70);
+  doc.garantirEspaco(altura + 8);
+  const larguraEsq = CAIXA.largura * 0.56 - 2;
+  const larguraDir = CAIXA.largura * 0.44 - 2;
+  const xDir = CAIXA.x + larguraEsq + 4;
+  const topo = doc.y;
+
+  doc.faixaEm('VISTA EM PERSPECTIVA', { x: CAIXA.x, largura: larguraEsq });
+  foto(doc.pdf, persp.png, { x: CAIXA.x, y: doc.y + 1, largura: larguraEsq, altura: altura - alturaFaixa - 1 }, persp.proporcao);
+
+  doc.y = topo;
+  doc.faixaEm('DADOS DO EQUIPAMENTO', { x: xDir, largura: larguraDir });
+  const pdf = doc.pdf;
+  const tam = FONTE.tabelaCompacta;
+  let y = doc.y;
+  const larguraRot = larguraDir * 0.52;
+  for (const [rot, val] of dados) {
+    pdf.setDrawColor('#DDDDDD');
+    pdf.setLineWidth(0.15);
+    pdf.setFillColor('#F1F5FB');
+    pdf.rect(xDir, y, larguraRot, passoLinha, 'FD');
+    pdf.rect(xDir + larguraRot, y, larguraDir - larguraRot, passoLinha, 'S');
+    pdf.setFont(FAMILIA, 'bold');
+    pdf.setFontSize(tam * 0.92);
+    pdf.setTextColor(COR.texto);
+    const r = (pdf.splitTextToSize(rot, larguraRot - 2) as string[])[0] ?? '';
+    pdf.text(r, xDir + 1.2, y + passoLinha * 0.66);
+    pdf.setFont(FAMILIA, 'normal');
+    pdf.setFontSize(tam);
+    const v = textoOu(val);
+    const linhas = pdf.splitTextToSize(v, larguraDir - larguraRot - 2) as string[];
+    pdf.text(linhas[0] + (linhas.length > 1 ? '…' : ''), xDir + larguraRot + 1.2, y + passoLinha * 0.66);
+    y += passoLinha;
+  }
+  doc.y = topo + altura + 1.5;
+  doc.texto(NOTA_ILUSTRATIVA, { tamanho: FONTE.nota, cor: COR.nota });
+  doc.y += 2;
+}
+
 /** As seções do prontuário, na ordem em que saem. */
 export function secoesDoProntuario(m: ModeloProntuario): string[] {
   const s = ['Identificação do equipamento', 'Dados técnicos e categorização', 'Medição de espessura por ultrassom'];
-  if (m.tipoEquipamento === 'vaso') s.push('Croqui 2D cotado e dimensões');
+  if (m.tipoEquipamento === 'vaso') s.push('Croqui do equipamento e dimensões');
   s.push('Memorial de cálculo');
   return s;
 }

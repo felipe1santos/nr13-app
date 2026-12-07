@@ -1,3 +1,4 @@
+import { girar90, svgParaPng } from './gerarProntuario';
 import { jsPDF } from 'jspdf';
 import { PDFDocument } from 'pdf-lib';
 import { registrarCarlito } from './carlito';
@@ -15,6 +16,7 @@ import {
   TITULO_ANEXOS,
   folhaCapa,
   folhaCategorizacao,
+  folhaCroquiEquipamento,
   folhaDadosInspecao,
   folhaDadosTecnicos,
   folhaIdentificacao,
@@ -165,6 +167,10 @@ function emitir(
   if (tem.identificacao) {
     folhaIdentificacao(doc, m);
     marcar('Identificação do equipamento');
+  }
+  if (tem.croqui && m.croquiEquipamento) {
+    folhaCroquiEquipamento(doc, m);
+    marcar('Croqui do equipamento');
   }
   if (tem.categorizacao) {
     folhaCategorizacao(doc, m);
@@ -532,6 +538,28 @@ export async function gerarRelatorioVetorial(
   await registrarCarlito(contagem);
   const rascunho = new Documento(contagem, cab, 0, opcoes.modo ?? 'final', ovr);
   const tem = secoesPresentes(opcoes.documentos);
+  // 07/12/2026 · 3.1 · as vistas do croqui (SVG) rasterizadas UMA vez, antes
+  // das duas passagens — o mesmo caminho do prontuário.
+  const croquis = new Map<string, { png: string; proporcao: number }>();
+  if (tem.croqui && modelo.croquiEquipamento) {
+    const c = modelo.croquiEquipamento.croqui;
+    for (const [nome, svg] of [
+      ['longitudinal', c.longitudinal],
+      ['transversal', c.transversal],
+      ['detalhe', c.detalheTampo],
+      ['perspectiva', c.perspectiva],
+    ] as [string, string | null][]) {
+      if (!svg) continue;
+      const png = await svgParaPng(svg, nome === 'perspectiva' ? 1400 : 1800);
+      if (!png) continue;
+      croquis.set(svg, png);
+      if (nome === 'longitudinal') {
+        const girada = await girar90(png.png);
+        if (girada) croquis.set(`${svg}#girado`, girada);
+      }
+    }
+  }
+  (rascunho as unknown as { __croquis: typeof croquis }).__croquis = croquis;
   // 8.4 · as fotos descritas só são preparadas se a seção foi ESCOLHIDA. Pela
   // mesma porta do avulso: foto que não carrega para a geração, nomeada.
   if (tem.imagens && modelo.relatorioImagens.fotos.length > 0) {
@@ -568,6 +596,7 @@ export async function gerarRelatorioVetorial(
     const p = novoPdf();
     await registrarCarlito(p);
     const d = new Documento(p, cab, totalDoRodape, opcoes.modo ?? 'final', ovr, respiro);
+    (d as unknown as { __croquis: typeof croquis }).__croquis = croquis;
     emitir(d, modelo, tem, paginasDasSecoes, undefined, anexas > 0);
     return d;
   };

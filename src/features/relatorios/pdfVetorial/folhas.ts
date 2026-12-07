@@ -1,3 +1,4 @@
+import { desenharPranchaCroqui } from './folhasProntuario';
 import { BORDA_FINA, CAIXA, COR, FONTE, LIMITE_CORPO, PT, alturaLinha } from './documentoA4';
 import { secoesPresentes, type SecaoRelatorio } from './composicao';
 import { ALTURA_GRAFICO_TH, desenharGraficoTh, numeroDoTexto, pontosDaCurva } from './graficoTh';
@@ -516,6 +517,17 @@ export function folhaSumario(
 }
 
 // ── 3. IDENTIFICAÇÃO / PLACA ────────────────────────────────────────────────
+/**
+ * 07/12/2026 · 3.1 CROQUI DO EQUIPAMENTO — a mesma prancha do prontuário
+ * (`desenharPranchaCroqui`). Sem modelo do croqui, a seção não existe.
+ */
+export function folhaCroquiEquipamento(doc: Documento, m: ModeloRelatorio): void {
+  if (!m.croquiEquipamento) return;
+  doc.novaFolha();
+  doc.banner('3.1 CROQUI DO EQUIPAMENTO');
+  desenharPranchaCroqui(doc, m.croquiEquipamento);
+}
+
 export function folhaIdentificacao(doc: Documento, m: ModeloRelatorio): void {
   doc.novaFolha();
   doc.banner('3. IDENTIFICAÇÃO DO EQUIPAMENTO — PLACA');
@@ -2455,6 +2467,7 @@ export function secoesDoRelatorio(
   push(tem.sumario, '1', 'Objetivo');
   push(tem.sumario, '2', 'Documentos de referência');
   push(tem.identificacao, '3', 'Identificação do equipamento');
+  push(tem.croqui && m.croquiEquipamento !== null, '3.1', 'Croqui do equipamento');
   push(tem.categorizacao, '4', 'Categorização de risco');
   push(tem.dadosTecnicos, '5', 'Dados técnicos do equipamento (prontuário)');
   push(tem.resumoCalculos, '6', 'Resumo de cálculos da PMTA');

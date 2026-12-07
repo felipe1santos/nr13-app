@@ -28,6 +28,8 @@ import { normalizarFotos, type FotoDescrita } from '../../inspecoes/fotosDescrit
 import { numeroDoRelatorio, type RelatorioMeta } from '../tipos';
 import { modeloAcumulacao, type ModeloAcumulacao } from './modeloAcumulacao';
 import { acumulacaoPreenchida, type DadosAcumulacao } from '../../inspecoes/acumulacao';
+import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo } from '../../modelador/pranchaCroqui';
+import type { PranchaFonte } from './folhasProntuario';
 import { rotuloClasseFluido, rotuloEnquadramento, rotuloResposta, rotuloResultado, rotuloSubtipo, rotuloTipoEquipamento } from './rotulos';
 
 /**
@@ -475,6 +477,13 @@ export interface ModeloRelatorio {
     fotos: FotoDescrita[];
     desenho: { dataUrl: string; descricao: string; proporcao?: number }[];
   };
+  /**
+   * 07/12/2026 · seção 3.1 "Croqui do equipamento" — a MESMA prancha do
+   * prontuário (perspectiva 3D de controle + dados + vistas 2D cotadas), das
+   * mesmas chaves (`nr13_modelo3d_`, `nr13_croqui2d_`). Só vaso de pressão com
+   * modelo do croqui salvo; senão `null` e a seção não existe.
+   */
+  croquiEquipamento: PranchaFonte | null;
   /**
    * 21/10/2026 · ENSAIO DE ACUMULAÇÃO — só caldeira. `null` quando o container
    * não tem o ensaio (todo vaso e autoclave): nada muda no documento deles.
@@ -1353,6 +1362,39 @@ export function montarModeloRelatorio(tag: string, fontes?: FontesDoModelo): Mod
         ...rubricaDe(meta?.assinantes?.tecnico),
       },
     ].filter((a) => a.nome !== ''),
+    croquiEquipamento: (() => {
+      const modelo3d = ler<unknown>(`nr13_modelo3d_${tag}`);
+      if ((txt(info.tipo) ?? 'vaso') !== 'vaso' || !modeloVasoValido(modelo3d)) return null;
+      const c2 = ler<{ longitudinal?: string; transversal?: string; detalheTampo?: string }>(`nr13_croqui2d_${tag}`) ?? {};
+      const u = rotuloPressao(unidade);
+      const projeto = naUnidade(pressaoDeProjetoMpa(tag));
+      return {
+        croqui: {
+          longitudinal: txt(c2.longitudinal),
+          transversal: txt(c2.transversal),
+          detalheTampo: txt(c2.detalheTampo),
+          perspectiva: perspectivaDoModelo(modelo3d),
+        },
+        dimensoesProjeto: dimensoesDeProjeto(modelo3d),
+        dadosPrancha: [
+          ['FABRICANTE', txt(info.fabricante)],
+          ['ANO DE FABRICAÇÃO', txt(info.ano)],
+          ['Nº DE SÉRIE', txt(info.numeroSerie)],
+          ['CÓDIGO DE PROJETO', txt(info.codigoProjeto)],
+          [`PRESSÃO DE PROJETO (${u})`, projeto],
+          [`PMO (${u})`, pmo.valor],
+          [`PMTA (${u})`, pmta.valor],
+          [`PTH (${u})`, pth.valor],
+          ['TEMPERATURA DE PROJETO (°C)', dadoDe(casco, 'temp') ?? temperaturaAutoclave],
+          ['MATERIAL DO CORPO', dadoDe(casco, 'mat') ?? compCorpo?.material ?? txt(info.materialCorpo)],
+          ['MARGEM DE CORROSÃO (mm)', dadoDe(casco, 'ca') ?? compCorpo?.ca ?? null],
+          ['FLUIDO DE OPERAÇÃO', fluidoSemClasse(cat.fluidoInput) ?? fluidoSemClasse(info.fluido)],
+          ['VOLUME (m³)', numeroBr(info.volume) ?? numeroBr(cat.volInput)],
+          ['CATEGORIA NR-13', motivoVasoNaoCategorizado(cat as unknown as CategoriaSalva) ? ROTULO_NAO_CATEGORIZADO : txt(cat.catFinal)],
+        ],
+        dimensoes: [],
+      };
+    })(),
     // 8.4 · o MESMO ensaio do avulso, pela MESMA normalização (Fase 5.2).
     relatorioImagens: {
       fotos: normalizarFotos((inj.imagens as { fotos?: unknown } | undefined)?.fotos),

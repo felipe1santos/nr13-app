@@ -41,7 +41,7 @@ describe('o croqui 2D é do VASO — caldeira e autoclave ficam sem ele', () => 
       'Identificação do equipamento',
       'Dados técnicos e categorização',
       'Medição de espessura por ultrassom',
-      'Croqui 2D cotado e dimensões',
+      'Croqui do equipamento e dimensões',
       'Memorial de cálculo',
     ]);
     for (const tipo of ['caldeira', 'autoclave']) {
