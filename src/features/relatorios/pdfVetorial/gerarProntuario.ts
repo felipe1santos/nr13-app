@@ -167,6 +167,8 @@ export async function gerarProntuarioVetorial(tag: string, fontes: FontesProntua
     ['vista transversal', modelo.croqui.transversal],
     ['detalhe do tampo', modelo.croqui.detalheTampo],
     ['perspectiva', modelo.croqui.perspectiva],
+    ['elevacao', modelo.croqui.elevacao],
+    ['topo', modelo.croqui.topo],
   ] as [string, string | null][]) {
     if (!svg) continue;
     // 07/12/2026 · perspectiva: o croqui 3D por IA APROVADO, se ainda é desta

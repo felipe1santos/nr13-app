@@ -7,7 +7,7 @@ import { numeroBr, numeroDoStorage, pontosUltrassom, textoOu, type FotoModelo } 
 import { FATORES_CONVERSAO, formatarValor, unidadeValida } from '../../../calc/unidades';
 import { espessuraDoProntuarioSalvo, type EspessuraProntuario } from '../../prontuarios/espessuraProntuario';
 import { rotuloClasseFluido, rotuloTipoEquipamento } from './rotulos';
-import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo } from '../../modelador/pranchaCroqui';
+import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo, vistasDoModelo } from '../../modelador/pranchaCroqui';
 
 /**
  * Fase 12 · o MODELO do PRONTUÁRIO — a ponte de dados das 6 folhas.
@@ -202,6 +202,9 @@ export interface ModeloProntuario {
      * (`nr13_modelo3d_`) — mesmas medidas e bocais do 2D. `null` sem modelo.
      */
     perspectiva: string | null;
+    /** 07/12/2026 · elevação lateral cotada e vista de topo (sombreadas, do mesmo modelo). */
+    elevacao: string | null;
+    topo: string | null;
   };
   /** 07/12/2026 · "DIMENSÕES DE PROJETO" da prancha, do modelo do croqui. */
   dimensoesProjeto: [string, string | null][];
@@ -527,6 +530,7 @@ export function montarModeloProntuario(tag: string, fontes: FontesProntuario = {
       transversal: txt(croqui.transversal),
       detalheTampo: txt(croqui.detalheTampo),
       perspectiva: tipo === 'vaso' ? perspectivaDoModelo(modelo3d) : null,
+      ...(tipo === 'vaso' ? vistasDoModelo(modelo3d) : { elevacao: null, topo: null }),
     },
     dimensoesProjeto: tipo === 'vaso' && modeloVasoValido(modelo3d) ? dimensoesDeProjeto(modelo3d) : [],
     dadosPrancha: [

@@ -51,6 +51,8 @@ export function camera(azimuteGraus = 28, elevacaoGraus = 18): Camera {
   const az = (azimuteGraus * Math.PI) / 180;
   const el = (elevacaoGraus * Math.PI) / 180;
   const frente: V3 = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+  // Vista de topo: olhando de cima, o "para cima" da tela é o fundo (−Z).
+  if (Math.abs(elevacaoGraus) >= 89.9) return { direita: [1, 0, 0], cima: [0, 0, -1], frente: [0, 1, 0] };
   const direita = unit(cross([0, 1, 0], frente));
   const cima = cross(frente, direita);
   return { direita, cima, frente };
@@ -371,7 +373,59 @@ export interface PerspectivaControle {
  * tem as medidas mínimas (Ø interno e comprimento do casco) — sem medidas não
  * há desenho, e o documento diz isso em vez de mostrar um vaso genérico.
  */
-export function gerarPerspectivaControle(m: ModeloVaso, cam: Camera = camera()): PerspectivaControle | null {
+/** As três vistas da prancha (referência do dono, 07/12/2026). */
+export type VistaControle = 'perspectiva' | 'elevacao' | 'topo';
+
+export const CAMERAS: Record<VistaControle, Camera> = {
+  perspectiva: camera(28, 18),
+  elevacao: camera(0, 0),
+  topo: camera(0, 90),
+};
+
+const mmBr = (v: number) => `${Math.round(v).toLocaleString('pt-BR')} mm`;
+
+/** Uma linha de cota com setas e texto (em mm do desenho). */
+function cotaSvg(x1: number, y1: number, x2: number, y2: number, texto: string, fs: number, sw: number, lado: 1 | -1): string {
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  const a = fs * 0.55;
+  const seta = (x: number, y: number, dir: number) => {
+    const p1 = [x + a * Math.cos(dir + 0.35), y + a * Math.sin(dir + 0.35)];
+    const p2 = [x + a * Math.cos(dir - 0.35), y + a * Math.sin(dir - 0.35)];
+    return `<polygon points="${f(x)},${f(y)} ${f(p1[0])},${f(p1[1])} ${f(p2[0])},${f(p2[1])}" fill="#1f2937"/>`;
+  };
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const graus = (ang * 180) / Math.PI;
+  const rot = Math.abs(graus) > 90 ? graus + 180 : graus;
+  const off = fs * 0.55 * lado;
+  const tx = mx + off * Math.sin(ang) * -1;
+  const ty = my + off * Math.cos(ang);
+  return (
+    `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#1f2937" stroke-width="${f(sw)}"/>` +
+    seta(x1, y1, ang) +
+    seta(x2, y2, ang + Math.PI) +
+    `<text x="${f(tx)}" y="${f(ty)}" font-family="Arial, Helvetica, sans-serif" font-size="${f(fs)}" fill="#1f2937" text-anchor="middle" dominant-baseline="${lado < 0 ? 'auto' : 'hanging'}" transform="rotate(${f(rot)} ${f(tx)} ${f(ty)})">${texto}</text>`
+  );
+}
+
+function linhaChamada(x1: number, y1: number, x2: number, y2: number, sw: number): string {
+  return `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#6b7280" stroke-width="${f(sw * 0.6)}"/>`;
+}
+
+/**
+ * A vista pedida, no estilo sombreado da perspectiva. Elevação e topo são
+ * PROJEÇÕES ORTOGRÁFICAS em mm: as cotas são desenhadas por nós nas posições
+ * reais da geometria (nunca pela IA).
+ */
+export function gerarVistaControle(m: ModeloVaso, vista: VistaControle): PerspectivaControle | null {
+  return gerarPerspectivaControle(m, CAMERAS[vista], vista);
+}
+
+export function gerarPerspectivaControle(
+  m: ModeloVaso,
+  cam: Camera = camera(),
+  vista: VistaControle = 'perspectiva',
+): PerspectivaControle | null {
   const g = geometria(m);
   if (!g) return null;
   const corpos: Corpo[] = [corpoDoVaso(m, g)];
@@ -386,8 +440,17 @@ export function gerarPerspectivaControle(m: ModeloVaso, cam: Camera = camera()):
   let maxX = -Infinity;
   let maxY = -Infinity;
   const elipses = corpos.map((cp) =>
-    cp.aneis.map((a) => {
+    cp.aneis.map((a, i, todos) => {
       const e = elipseDoAnel(cam, a);
+      // Anel visto de PERFIL (elevação, topo) vira um traço: sem espessura, a
+      // união das elipses não fecha e o contorno de cada uma aparece como
+      // listra. Espessura mínima = o passo entre anéis na tela.
+      const vizinho = todos[i + 1] ?? todos[i - 1];
+      if (vizinho) {
+        const [ax, ay] = projetar(cam, a.centro);
+        const [bx, by] = projetar(cam, vizinho.centro);
+        e.ry = Math.max(e.ry, Math.hypot(bx - ax, by - ay) * 0.75);
+      }
       const r = Math.max(e.rx, e.ry);
       minX = Math.min(minX, e.cx - r);
       maxX = Math.max(maxX, e.cx + r);
@@ -402,6 +465,39 @@ export function gerarPerspectivaControle(m: ModeloVaso, cam: Camera = camera()):
     minY = Math.min(minY, y);
     maxY = Math.max(maxY, y);
   }
+  // Cotas da ELEVAÇÃO (desenhadas em mm, nas posições reais).
+  const cotas: string[] = [];
+  if (vista === 'elevacao') {
+    const dim0 = Math.max(maxX - minX, maxY - minY);
+    const fs = dim0 / 26;
+    const swc = dim0 / 520;
+    const off = fs * 2.2;
+    const p0 = projetar(cam, g.pontoEixo(0));
+    const pL = projetar(cam, g.pontoEixo(g.L));
+    if (g.vertical) {
+      const xc = minX - off;
+      cotas.push(linhaChamada(p0[0] - g.R, p0[1], xc - fs * 0.4, p0[1], swc));
+      cotas.push(linhaChamada(pL[0] - g.R, pL[1], xc - fs * 0.4, pL[1], swc));
+      cotas.push(cotaSvg(xc, pL[1], xc, p0[1], `CASCO ${mmBr(g.L)}`, fs, swc, -1));
+      const yc = maxY + off;
+      cotas.push(linhaChamada(pL[0] - g.R, pL[1], pL[0] - g.R, yc + fs * 0.4, swc));
+      cotas.push(linhaChamada(pL[0] + g.R, pL[1], pL[0] + g.R, yc + fs * 0.4, swc));
+      cotas.push(cotaSvg(pL[0] - g.R, yc, pL[0] + g.R, yc, `Ø EXTERNO ${mmBr(2 * g.R)}`, fs, swc, 1));
+      minX = xc - fs * 1.6;
+      maxY = yc + fs * 1.6;
+    } else {
+      const yc = minY - off;
+      cotas.push(linhaChamada(p0[0], p0[1] - g.R, p0[0], yc - fs * 0.4, swc));
+      cotas.push(linhaChamada(pL[0], pL[1] - g.R, pL[0], yc - fs * 0.4, swc));
+      cotas.push(cotaSvg(p0[0], yc, pL[0], yc, `CASCO ${mmBr(g.L)}`, fs, swc, -1));
+      const xc = maxX + off;
+      cotas.push(linhaChamada(pL[0], pL[1] - g.R, xc + fs * 0.4, pL[1] - g.R, swc));
+      cotas.push(linhaChamada(pL[0], pL[1] + g.R, xc + fs * 0.4, pL[1] + g.R, swc));
+      cotas.push(cotaSvg(xc, pL[1] + g.R, xc, pL[1] - g.R, `Ø EXTERNO ${mmBr(2 * g.R)}`, fs, swc, 1));
+      minY = yc - fs * 1.6;
+      maxX = xc + fs * 1.6;
+    }
+  }
   const largura = maxX - minX;
   const altura = maxY - minY;
   const pad = Math.max(largura, altura) * 0.05;
@@ -410,9 +506,9 @@ export function gerarPerspectivaControle(m: ModeloVaso, cam: Camera = camera()):
 
   const defs: string[] = [];
   const partes: string[] = [];
-  // Sombra no chão.
+  // Sombra no chão (não existe na vista de topo).
   const chao = projetar(cam, [0, 0, 0]);
-  partes.push(
+  if (vista !== 'topo') partes.push(
     `<ellipse cx="${f(chao[0])}" cy="${f(chao[1])}" rx="${f(g.vertical ? g.R * 1.5 : (g.L + g.h1 + g.h2) * 0.6)}" ry="${f(g.R * 0.35)}" fill="url(#sombra)"/>`,
   );
   defs.push(
@@ -446,8 +542,12 @@ export function gerarPerspectivaControle(m: ModeloVaso, cam: Camera = camera()):
         `</linearGradient>`,
     );
     // Contorno da união: todas com traço, depois todas só com preenchimento.
-    partes.push(`<g fill="none" stroke="${CONTORNO}" stroke-width="${f(sw * 2.2)}">${es.map((e) => svgElipse(e, '')).join('')}</g>`);
-    partes.push(`<g fill="url(#${id})" stroke="none">${es.map((e) => svgElipse(e, '')).join('')}</g>`);
+    partes.push(`<g fill="none" stroke="${CONTORNO}" stroke-width="${f(sw * 2.6)}">${es.map((e) => svgElipse(e, '')).join('')}</g>`);
+    // O preenchimento leva um traço da PRÓPRIA cor, mais fino que o contorno:
+    // cobre o contorno dos anéis internos e deixa só a borda da união.
+    partes.push(
+      `<g fill="url(#${id})" stroke="url(#${id})" stroke-width="${f(sw * 1.3)}">${es.map((e) => svgElipse(e, '')).join('')}</g>`,
+    );
     // Costuras: tangências e virolas no casco; boca da flange.
     if (cp.tom === 'casco') {
       const seams: number[] = [0, g.L];
@@ -470,6 +570,7 @@ export function gerarPerspectivaControle(m: ModeloVaso, cam: Camera = camera()):
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}" width="${f(vb.w)}" height="${f(vb.h)}">` +
     `<defs>${defs.join('')}</defs><rect x="${f(vb.x)}" y="${f(vb.y)}" width="${f(vb.w)}" height="${f(vb.h)}" fill="#ffffff"/>` +
     partes.join('').replace(/LARGURA_COSTURA/g, f(sw * 1.1)) +
+    cotas.join('') +
     `</svg>`;
   return { svg, proporcao: vb.w / vb.h };
 }

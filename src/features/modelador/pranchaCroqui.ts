@@ -4,7 +4,7 @@
  * imprime. Nenhuma fonte nova — o modelo é o do editor de croqui 2D
  * (`nr13_modelo3d_<TAG>`), que já nasce pré-preenchido pelo memorial.
  */
-import { gerarPerspectivaControle } from './croqui3dControle';
+import { gerarPerspectivaControle, gerarVistaControle } from './croqui3dControle';
 import { comprimentoTotalMm, dimensoesTampo, num } from './geometriaVaso';
 import type { ModeloVaso, TampoModelo } from './tiposModelador';
 
@@ -66,6 +66,12 @@ export function dimensoesDeProjeto(m: ModeloVaso): [string, string | null][] {
 export function perspectivaDoModelo(m: unknown): string | null {
   if (!modeloVasoValido(m)) return null;
   return gerarPerspectivaControle(m)?.svg ?? null;
+}
+
+/** Elevação lateral (com cotas) e vista de topo, no estilo sombreado. */
+export function vistasDoModelo(m: unknown): { elevacao: string | null; topo: string | null } {
+  if (!modeloVasoValido(m)) return { elevacao: null, topo: null };
+  return { elevacao: gerarVistaControle(m, 'elevacao')?.svg ?? null, topo: gerarVistaControle(m, 'topo')?.svg ?? null };
 }
 
 export const NOTA_ILUSTRATIVA =

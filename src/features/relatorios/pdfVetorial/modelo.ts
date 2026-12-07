@@ -28,7 +28,7 @@ import { normalizarFotos, type FotoDescrita } from '../../inspecoes/fotosDescrit
 import { numeroDoRelatorio, type RelatorioMeta } from '../tipos';
 import { modeloAcumulacao, type ModeloAcumulacao } from './modeloAcumulacao';
 import { acumulacaoPreenchida, type DadosAcumulacao } from '../../inspecoes/acumulacao';
-import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo } from '../../modelador/pranchaCroqui';
+import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo, vistasDoModelo } from '../../modelador/pranchaCroqui';
 import type { PranchaFonte } from './folhasProntuario';
 import { rotuloClasseFluido, rotuloEnquadramento, rotuloResposta, rotuloResultado, rotuloSubtipo, rotuloTipoEquipamento } from './rotulos';
 
@@ -1374,6 +1374,7 @@ export function montarModeloRelatorio(tag: string, fontes?: FontesDoModelo): Mod
           transversal: txt(c2.transversal),
           detalheTampo: txt(c2.detalheTampo),
           perspectiva: perspectivaDoModelo(modelo3d),
+          ...vistasDoModelo(modelo3d),
         },
         dimensoesProjeto: dimensoesDeProjeto(modelo3d),
         dadosPrancha: [

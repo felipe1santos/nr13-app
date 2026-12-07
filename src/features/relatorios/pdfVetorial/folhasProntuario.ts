@@ -615,6 +615,8 @@ export interface PranchaFonte {
     transversal: string | null;
     detalheTampo: string | null;
     perspectiva: string | null;
+    elevacao: string | null;
+    topo: string | null;
   };
   dimensoesProjeto: [string, string | null][];
   dadosPrancha: [string, string | null][];
@@ -634,6 +636,7 @@ export function desenharPranchaCroqui(doc: Documento, m: PranchaFonte): void {
     tabelaChaveValor(doc, m.dimensoesProjeto);
   }
   desenharPerspectivaComDados(doc, m);
+  desenharElevacaoETopo(doc, m);
 
   const vistas: [string, string | null][] = [
     ['VISTA LONGITUDINAL', m.croqui.longitudinal],
@@ -647,8 +650,38 @@ export function desenharPranchaCroqui(doc: Documento, m: PranchaFonte): void {
   } else {
     // As vistas cotadas pedem altura: sem ~95 mm livres, vão para a folha seguinte.
     doc.garantirEspaco(95);
+    doc.faixa('VISTAS COTADAS — CROQUI 2D');
     desenharPranchaDeVistas(doc, m, presentes);
   }
+}
+
+/**
+ * 07/12/2026 · a segunda linha da prancha (referência do dono): ELEVAÇÃO
+ * LATERAL com as cotas do casco e do Ø externo, e VISTA DE TOPO, lado a lado,
+ * no mesmo estilo sombreado da perspectiva. Sem as duas, a linha não existe.
+ */
+function desenharElevacaoETopo(doc: Documento, m: PranchaFonte): void {
+  const cache = (doc as unknown as { __croquis?: Map<string, { png: string; proporcao: number }> }).__croquis;
+  const elev = m.croqui.elevacao ? cache?.get(m.croqui.elevacao) : undefined;
+  const topo = m.croqui.topo ? cache?.get(m.croqui.topo) : undefined;
+  if (!elev && !topo) return;
+  const alturaFaixa = 6.4;
+  // Ocupa o que sobra da folha (sem vazio no pé, §5), entre 72 e 120 mm.
+  doc.garantirEspaco(72 + alturaFaixa + 4);
+  const altura = Math.max(72, Math.min(120, LIMITE_CORPO - doc.y - alturaFaixa - 6));
+  const meia = CAIXA.largura / 2 - 2;
+  const topoY = doc.y;
+  const colunas: [string, { png: string; proporcao: number } | undefined, number][] = [
+    ['ELEVAÇÃO LATERAL', elev, CAIXA.x],
+    ['VISTA DE TOPO', topo, CAIXA.x + meia + 4],
+  ];
+  for (const [titulo, img, x] of colunas) {
+    if (!img) continue;
+    doc.y = topoY;
+    doc.faixaEm(titulo, { x, largura: meia });
+    foto(doc.pdf, img.png, { x, y: doc.y + 1, largura: meia, altura: altura - 1 }, img.proporcao);
+  }
+  doc.y = topoY + alturaFaixa + altura + 2;
 }
 
 /**

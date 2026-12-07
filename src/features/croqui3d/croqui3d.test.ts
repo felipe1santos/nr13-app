@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { camera, gerarPerspectivaControle } from '../modelador/croqui3dControle';
+import { camera, gerarPerspectivaControle, gerarVistaControle } from '../modelador/croqui3dControle';
 import { dimensoesDeProjeto, perspectivaDoModelo } from '../modelador/pranchaCroqui';
 import { mascaraNormalizada, semelhancaSilhuetas } from './croqui3dIa';
 import type { ModeloVaso } from '../modelador/tiposModelador';
@@ -61,6 +61,15 @@ describe('perspectiva de controle', () => {
     const sem = gerarPerspectivaControle(vaso())!;
     const com = gerarPerspectivaControle(vaso({ bocais: [bocal('N2', 'tampo1', '', 0)] }))!;
     expect(viewBox(com.svg)[1]).toBeLessThan(viewBox(sem.svg)[1]);
+  });
+
+  it('elevação traz as cotas reais do casco e do Ø externo; topo não tem cota', () => {
+    const elev = gerarVistaControle(vaso(), 'elevacao')!.svg;
+    expect(elev).toContain('CASCO 1.225 mm');
+    expect(elev).toContain('Ø EXTERNO 436 mm');
+    const h = gerarVistaControle(vaso({ orientacao: 'horizontal', comprimentoCilindro: 3500 }), 'elevacao')!.svg;
+    expect(h).toContain('CASCO 3.500 mm');
+    expect(gerarVistaControle(vaso(), 'topo')!.svg).not.toContain('CASCO');
   });
 
   it('a câmera vê a frente (0°) e a direita (90°)', () => {

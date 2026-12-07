@@ -549,6 +549,8 @@ export async function gerarRelatorioVetorial(
       ['transversal', c.transversal],
       ['detalhe', c.detalheTampo],
       ['perspectiva', c.perspectiva],
+      ['elevacao', c.elevacao],
+      ['topo', c.topo],
     ] as [string, string | null][]) {
       if (!svg) continue;
       const aprovada = nome === 'perspectiva' ? await perspectivaAprovadaParaDocumento(tag, svg) : null;
