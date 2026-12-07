@@ -1,3 +1,4 @@
+import { perspectivaAprovadaParaDocumento } from '../../croqui3d/croqui3dIa';
 import { girar90, svgParaPng } from './gerarProntuario';
 import { jsPDF } from 'jspdf';
 import { PDFDocument } from 'pdf-lib';
@@ -550,7 +551,8 @@ export async function gerarRelatorioVetorial(
       ['perspectiva', c.perspectiva],
     ] as [string, string | null][]) {
       if (!svg) continue;
-      const png = await svgParaPng(svg, nome === 'perspectiva' ? 1400 : 1800);
+      const aprovada = nome === 'perspectiva' ? await perspectivaAprovadaParaDocumento(tag, svg) : null;
+      const png = await svgParaPng(aprovada ?? svg, nome === 'perspectiva' ? 1400 : 1800);
       if (!png) continue;
       croquis.set(svg, png);
       if (nome === 'longitudinal') {

@@ -189,6 +189,8 @@ export const POR_ID_FILTRADO_POR_TAG = ['nr13_calibracao_item_'];
  */
 export const FORA_DO_PALCO = [
   'nr13_docs_',
+  // 07/12/2026 · croqui 3D por IA aprovado: só o gerador vetorial o lê.
+  'nr13_perspectiva_ia_',
   // 22/10/2026 · dados da caldeira: só o gerador vetorial os lê (nenhum template
   // de public/), então não gastam orçamento do palco.
   'nr13_ficha_caldeira_',

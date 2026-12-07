@@ -69,5 +69,5 @@ export function perspectivaDoModelo(m: unknown): string | null {
 }
 
 export const NOTA_ILUSTRATIVA =
-  'Vista em perspectiva ilustrativa, sem escala, gerada a partir do modelo do croqui. ' +
+  'Vista em perspectiva ilustrativa, sem escala, gerada a partir do modelo do croqui do equipamento. ' +
   'Valores dimensionais conforme memória de cálculo e vistas cotadas.';

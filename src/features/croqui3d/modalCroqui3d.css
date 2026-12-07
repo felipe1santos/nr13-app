@@ -1,0 +1,36 @@
+/* 07/12/2026 · Modal do croqui 3D (Cobalto §15). */
+.c3d-box { max-width: 980px; width: min(980px, calc(100vw - 24px)); }
+.c3d-titulo { font-size: var(--t-title, 17px); font-weight: 700; margin: 0; }
+.c3d-corpo { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 120px); overflow: auto; }
+.c3d-desc, .c3d-aviso { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.c3d-desc b, .c3d-aviso b { color: var(--text); }
+
+.c3d-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.c3d-grade.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.c3d-fig { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.c3d-fig img, .c3d-vazio {
+  width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: #fff;
+  border: 1px solid var(--line, #E1E5EA); border-radius: 4px;
+}
+.c3d-vazio { display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-size: 12.5px; color: var(--muted); }
+.c3d-fig figcaption { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.c3d-novo img { border-color: var(--amber, #0C4F9B); }
+
+.c3d-selo { align-self: flex-start; padding: 3px 9px; border-radius: 4px; font-size: 11.5px; font-weight: 600; }
+.c3d-selo.ok { background: #DEFFE8; color: #00782F; }
+.c3d-selo.crit { background: #FDECEC; color: #B91C1C; }
+.c3d-selo.neutro { background: #F1F3F5; color: var(--muted); }
+
+.c3d-erro { margin: 0; font-size: 13px; color: #B91C1C; }
+
+.c3d-rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.c3d-uso { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.c3d-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.c3d-acoes button { min-height: 40px; }
+
+@media (max-width: 720px) {
+  .c3d-grade, .c3d-grade.tres { grid-template-columns: minmax(0, 1fr); }
+  .c3d-fig img, .c3d-vazio { aspect-ratio: auto; max-height: 52vh; }
+  .c3d-acoes { width: 100%; }
+  .c3d-acoes button { flex: 1; min-height: 44px; }
+}

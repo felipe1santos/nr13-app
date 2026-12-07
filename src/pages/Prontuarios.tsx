@@ -68,6 +68,7 @@ import { listarContainers } from '../features/inspecoes/inspecaoService';
 import type { ContainerInspecao } from '../features/inspecoes/tipos';
 import type { EmpresaEquipamento, CategoriaSalva } from '../features/equipamento/tipos';
 import ModeladorVaso from '../features/modelador/ModeladorVaso';
+import ModalCroqui3d from '../features/croqui3d/ModalCroqui3d';
 import {
   abrirProntuarioFabricante,
   baixarPdfFabricante,
@@ -259,6 +260,7 @@ export default function Prontuarios() {
   const [autoPreenchidos, setAutoPreenchidos] = useState<Set<string>>(new Set());
   const [salvando, setSalvando] = useState(false);
   const [mostrarModelador, setMostrarModelador] = useState(false);
+  const [mostrarCroqui3d, setMostrarCroqui3d] = useState(false);
   const [tipoEquip, setTipoEquip] = useState('vaso');
   const [subtipoEquip, setSubtipoEquip] = useState('');
   const [visualizandoSemSalvar, setVisualizandoSemSalvar] = useState(false);
@@ -1370,6 +1372,9 @@ export default function Prontuarios() {
                     <button type="button" className="btn-secundario" style={{ fontSize: 12 }} onClick={() => setMostrarModelador(true)}>
                       Croqui 2D do Equipamento
                     </button>
+                    <button type="button" className="btn-secundario" style={{ fontSize: 12 }} onClick={() => setMostrarCroqui3d(true)}>
+                      Croqui 3D
+                    </button>
                     <span style={{ fontSize: 12, color: croquiSalvo ? 'var(--ok)' : 'var(--text-muted)', fontStyle: croquiSalvo ? 'normal' : 'italic' }}>
                       {croquiSalvo ? '✓ croqui gerado' : 'croqui pendente'}
                     </span>
@@ -1709,6 +1714,8 @@ export default function Prontuarios() {
         </div>,
         document.body,
       )}
+
+      {mostrarCroqui3d && <ModalCroqui3d tag={tag} onFechar={() => setMostrarCroqui3d(false)} />}
 
       {mostrarModelador && (
         <ModeladorVaso

@@ -24,6 +24,9 @@ export interface PoliticaServico {
 
 export const POLITICAS = {
   google_places_text_search: { custoUsd: 0.04, intervaloMinMs: 1500, tetoSessao: 40, tetoDiario: 150 },
+  // 07/12/2026 · croqui 3D por IA (OpenAI, via Edge `croqui3d_gerar`). O teto que
+  // vale é o do BANCO (3/dia por usuário); este corta duplo clique e loop.
+  croqui3d_ia: { custoUsd: 0.063, intervaloMinMs: 10000, tetoSessao: 3, tetoDiario: 3 },
 } as const satisfies Record<string, PoliticaServico>;
 
 export type ServicoPago = keyof typeof POLITICAS;

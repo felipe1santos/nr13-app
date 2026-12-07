@@ -13,6 +13,17 @@
 > cada família de chave, o que já foi resolvido e o que falta, em ordem de risco. Consultar
 > antes de mexer em qualquer coisa que grave arquivo.
 
+## 0-CROQUI3D. CROQUI 3D POR IA + CERTIFICADO NOVO (07/12/2026) — branch `croqui3d-certificado`
+
+Plano: `docs/PLANO-CROQUI-3D-E-CERTIFICADO.md`. Código pronto e testado localmente; NADA no ar.
+- [ ] **Trocar a chave da OpenAI** (a colada no chat é tratada como vazada) e definir limite mensal no painel OpenAI.
+- [ ] Rodar `supabase/croqui3d_ia.sql` em produção (conferir por hash, §13).
+- [ ] Publicar a Edge `croqui3d_gerar` (Verify JWT LIGADO) + secret `OPENAI_API_KEY`.
+- [ ] Push + deploy do front (Coolify).
+- [ ] Fase E: prova com 3 equipamentos reais (vertical, horizontal, muitos bocais); calibrar `LIMIAR_CONFERENCIA` (0,8) e conferir custo real por imagem.
+- [ ] Certificado: 2º ciclo opcional no formulário (hoje a repetibilidade sai "não avaliada").
+- [ ] Croqui 3D de caldeira/autoclave (sem `ModeloVaso` hoje — fase F).
+
 ## 0-COBALTO. PEDIDOS DO DONO APÓS O REDESIGN (19/11/2026)
 
 - [ ] **Dashboard sem sub-abas.** A sub-aba "Vencimentos" deixa de existir e o conteúdo dela

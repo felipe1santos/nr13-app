@@ -52,6 +52,8 @@ export const POR_TAG = [
   'nr13_med_esp_',
   'nr13_med_grid_',
   'nr13_modelo3d_',
+  // 07/12/2026 · o croqui 3D por IA APROVADO (ref no bucket + hash da geometria).
+  'nr13_perspectiva_ia_',
   'nr13_pref_unidade_',
   'nr13_pront_fab_',
   // 12A · emissões arquivadas do prontuário (lista por revisão; nunca sobrescreve).

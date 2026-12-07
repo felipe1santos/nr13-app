@@ -40,7 +40,8 @@ const HOSTS_PAGOS: Record<string, string[]> = {
   'maps.googleapis.com': [],
   // Edge: teto por execução (trial/lembretes.ts) e por chamada (admin: 90 destinatários).
   'api.resend.com': ['supabase/functions/trial/index.ts', 'supabase/functions/admin/index.ts'],
-  'api.openai.com': [],
+  // Edge: reserva no banco (3/dia por usuário) ANTES de chamar; 1 imagem por chamada.
+  'api.openai.com': ['supabase/functions/croqui3d_gerar/index.ts'],
   'api.anthropic.com': [],
   'generativelanguage.googleapis.com': [],
   'api.twilio.com': [],

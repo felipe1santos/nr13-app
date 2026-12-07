@@ -602,6 +602,7 @@ e a auto-injeção insere as folhas de fotos/termo nas posições indicadas.
 | 1 | Capa | `CAPA.html` | ficha do equipamento |
 | 2 | Sumário | `SUMARIO.html` | — |
 | 3 | Placa | `PLACA.html` | ficha; PMTA em 3 unidades (converter) |
+| 3.1 | **Croqui do equipamento** | `CROQUI-EQUIPAMENTO.html` *(só vetorial, 07/12/2026)* | perspectiva 3D (controle de `nr13_modelo3d_`, ou a aprovada por IA em `nr13_perspectiva_ia_` se a geometria for a mesma) + dados + vistas 2D; só vaso com croqui salvo |
 | 4 | **Caracterização** | `CLASSIFICACAO-RISCO.html` | dados do equipamento + categoria de risco |
 | 5 | Prontuário | `PRONTUARIO.html` | memorial (fórmulas) + PMTA/PTH em kgf, bar, mpa |
 | 6 | Resumo Memorial | `RESUMO-MEMORIAL.html` | ficha + fórmulas do "Ver Memorial" (não fixas); PMO/PMTA em MPa, kgf, bar |

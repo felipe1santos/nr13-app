@@ -1,6 +1,6 @@
 # Plano — Croqui 3D por IA (relatório + prontuário) e novo visual do Certificado de Calibração
 
-Data: 07/12/2026 · Status: **PLANO, nada implementado** · Referências enviadas pelo dono:
+Data: 07/12/2026 · Status: **A–D implementadas** na branch `croqui3d-certificado` (fedfdc1, 70bbb09 e seguinte); **nada no ar**. Pendências de deploy em `PENDENCIAS.md` §0-CROQUI3D · Referências enviadas pelo dono:
 `Downloads/WhatsApp Image 2026-12-01 at 12.10.49.jpeg` (prancha com croqui 3D) e
 `Downloads/WhatsApp Image 2026-12-01 at 12.13.03.jpeg` (certificado de manômetro).
 

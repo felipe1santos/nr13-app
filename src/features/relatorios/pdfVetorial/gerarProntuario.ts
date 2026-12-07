@@ -1,3 +1,4 @@
+import { perspectivaAprovadaParaDocumento } from '../../croqui3d/croqui3dIa';
 import { jsPDF } from 'jspdf';
 import { registrarCarlito } from './carlito';
 import { Documento } from './documento';
@@ -168,7 +169,10 @@ export async function gerarProntuarioVetorial(tag: string, fontes: FontesProntua
     ['perspectiva', modelo.croqui.perspectiva],
   ] as [string, string | null][]) {
     if (!svg) continue;
-    const convertido = await svgParaPng(svg, nome === 'perspectiva' ? 1400 : 1800);
+    // 07/12/2026 · perspectiva: o croqui 3D por IA APROVADO, se ainda é desta
+    // geometria; senão o render de controle.
+    const aprovada = nome === 'perspectiva' ? await perspectivaAprovadaParaDocumento(tag, svg) : null;
+    const convertido = await svgParaPng(aprovada ?? svg, nome === 'perspectiva' ? 1400 : 1800);
     if (convertido) {
       cache.set(svg, convertido);
       // A vista longitudinal de um vaso é uma faixa larga e baixa: numa coluna

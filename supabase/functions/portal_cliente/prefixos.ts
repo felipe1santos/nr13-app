@@ -87,6 +87,9 @@ export const GLOBAIS_LIBERADAS: string[] = ['nr13_minha_empresa', 'nr13_lista_ph
  * alguém "esqueceu" de copiar.
  */
 export const FORA_DO_PORTAL: string[] = [
+  // 07/12/2026 · croqui 3D por IA aprovado: o cliente o recebe dentro do PDF
+  // emitido (relatório/prontuário); a chave em si não tem tela no Portal.
+  'nr13_perspectiva_ia_',
   // 22/10/2026 · dados construtivos/operacionais da CALDEIRA (ficha). O cliente recebe
   // o relatório emitido, que já os traz; a ficha de trabalho do engenheiro não é do Portal.
   // Esta Edge nunca buscou o prefixo: acrescentá-lo aqui não muda o comportamento dela.
