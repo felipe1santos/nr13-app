@@ -20,7 +20,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
-const MODELO = Deno.env.get('OPENAI_IMAGE_MODEL') || 'gpt-image-1';
+// gpt-image-1 foi desligado pela OpenAI em 23/10/2026 (shutdown_date da API).
+const MODELO = Deno.env.get('OPENAI_IMAGE_MODEL') || 'gpt-image-2';
 const BUCKET = 'inspecao';
 /** Teto do corpo: dois PNG/JPEG em base64 (~6 MB). */
 const MAX_BYTES_IMAGEM = 4_000_000;
@@ -135,6 +136,8 @@ Deno.serve(async (req) => {
     const texto = await res.text();
     if (!res.ok) {
       console.error(`openai ${res.status} ${texto.slice(0, 300)}`);
+      // Conta da OpenAI sem crédito: o problema é de cobrança, não de tentativa.
+      if (/insufficient_quota|credit_balance_exhausted|billing/i.test(texto)) throw new Error('sem_credito');
       throw new Error('provedor');
     }
     const j = JSON.parse(texto) as { data?: { b64_json?: string }[] };
@@ -144,6 +147,9 @@ Deno.serve(async (req) => {
   } catch (e) {
     await usuario.rpc('estornar_geracao_croqui3d');
     console.error('geracao', (e as Error).message);
+    if ((e as Error).message === 'sem_credito') {
+      return erro('sem_credito', 'A conta de IA do sistema está sem crédito. Avise o administrador. Nada foi descontado do seu limite.', 503);
+    }
     return erro('provedor', 'A IA não conseguiu gerar o croqui agora. Nada foi descontado do seu limite.', 502);
   }
 
