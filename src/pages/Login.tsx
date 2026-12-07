@@ -16,7 +16,7 @@ import {
   loginComGoogle,
 } from '../services/auth';
 import { injetarDadosDemo } from '../services/demoSeed';
-import { montarUrlCheckout, obterUrlCheckout, urlCheckoutSincrona } from '../services/assinatura';
+import ModalAssinarLogin from '../components/ModalAssinarLogin';
 import './login.css';
 
 const REENVIO_SEGUNDOS = 60; // rate limit do Supabase: 1 e-mail de recuperação por minuto
@@ -134,6 +134,9 @@ export default function Login() {
   const [popupErro, setPopupErro] = useState<string | null>(null);
   // Trial vencido no login: mostra o botão "Assinar agora" (placeholder do pagamento)
   const [trialExpirado, setTrialExpirado] = useState(false);
+  // Assinatura pelo Asaas: modal do botão "Assinar" (abre sozinho com ?assinar=1, link do site)
+  const [assinando, setAssinando] = useState(() => new URLSearchParams(window.location.search).get('assinar') === '1');
+  const [faturaPendente, setFaturaPendente] = useState<string | null>(null);
   const navigate = useNavigate();
   // Entrar com Google (22/11/2026): o botão só aparece com o provedor LIGADO
   // no Supabase; a volta do Google chega em /login?oauth=google.
@@ -185,11 +188,6 @@ export default function Login() {
     return () => window.clearTimeout(t);
   }, [cooldown]);
 
-  // Pré-carrega o link do checkout (config_global) já na abertura da tela: no clique de
-  // "Assinar agora" a aba precisa abrir SEM await, senão o bloqueador de popup mata a janela.
-  useEffect(() => {
-    void obterUrlCheckout();
-  }, []);
 
   // Flag global do admin: decide se o link "Teste grátis" aparece.
   useEffect(() => {
@@ -219,16 +217,13 @@ export default function Login() {
   // botão a pessoa que quer pagar não tem para onde ir. Abre o checkout da Kiwify em outra aba.
   // `sck` vai VAZIO de propósito: aqui não há sessão, logo não existe uid do Supabase — o
   // webhook casa a compra pelo E-MAIL (`?email=`), que é o mesmo do cadastro.
+  // Quem está vencido (ou nunca pagou) assina pelo Asaas sem sair da tela de login.
   function assinarAgora() {
-    const destino = email.trim().toLowerCase();
-    window.open(montarUrlCheckout(urlCheckoutSincrona(), destino, ''), '_blank', 'noopener,noreferrer');
     setErro(null);
-    setAviso(
-      destino
-        ? `Abrimos a página de pagamento em outra aba. Conclua a compra com o e-mail ${destino} e entre de novo — o acesso libera sozinho.`
-        : 'Abrimos a página de pagamento em outra aba. Use o MESMO e-mail do seu cadastro e entre de novo — o acesso libera sozinho.',
-    );
+    setAviso(null);
+    setAssinando(true);
   }
+
 
   async function handleTrialCadastro(e: React.FormEvent) {
     e.preventDefault();
@@ -378,6 +373,9 @@ export default function Login() {
       } else if (resultado.aguardandoLiberacao) {
         setAviso('Conta criada! Aguarde a liberação do administrador para acessar o sistema.');
         setModo('entrar');
+      } else if (resultado.faturaPendente !== undefined || resultado.erro?.startsWith('Seu pagamento ainda não')) {
+        setFaturaPendente(resultado.faturaPendente ?? null);
+        setErro(resultado.erro || 'Seu pagamento ainda não foi confirmado.');
       } else if (resultado.trialExpirado) {
         setTrialExpirado(true);
         setErro(resultado.erro || 'Seu período de teste terminou.');
@@ -667,6 +665,11 @@ export default function Login() {
         </div>
         {erro && <p className="login-erro">{erro}</p>}
         {aviso && <p className="login-aviso-ok">{aviso}</p>}
+        {faturaPendente && (
+          <a className="btn-login" href={faturaPendente} target="_blank" rel="noopener noreferrer" style={{ marginBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>
+            Pagar agora
+          </a>
+        )}
         {trialExpirado && (
           <button type="button" className="btn-login" onClick={assinarAgora} style={{ marginBottom: 10 }}>
             Assinar agora
@@ -716,11 +719,16 @@ export default function Login() {
             `useState` acima). O trial que JÁ está ativo em alguma conta não é
             afetado: quem ativou continua entrando pelo login normal. */}
         {modo === 'entrar' ? (
-          <div className="login-links-grid">
-            <button type="button" className="btn-link-login col-toda" onClick={() => irPara('recuperar')}>
-              Esqueci / trocar senha
+          <>
+            <div className="login-links-grid">
+              <button type="button" className="btn-link-login col-toda" onClick={() => irPara('recuperar')}>
+                Esqueci / trocar senha
+              </button>
+            </div>
+            <button type="button" className="fa-btn-assinar-login" onClick={assinarAgora}>
+              Ainda não é assinante? Assinar o Sistema NR13
             </button>
-          </div>
+          </>
         ) : (
           <div className="login-links-grid">
             <button type="button" className="btn-link-login col-toda" onClick={() => irPara('entrar')}>
@@ -730,6 +738,7 @@ export default function Login() {
         )}
       </form>
       <RodapeLogin />
+      <ModalAssinarLogin aberto={assinando} emailInicial={email} onFechar={() => setAssinando(false)} />
     </div>
   );
 }

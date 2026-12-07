@@ -6,6 +6,7 @@ import { limparCacheDados } from './storage';
 import { sincronizarFlagDoServidor, zerarFlagEmMemoria, CHAVE_FLAG_V2 } from './flag';
 import { modoHidratacaoDaSessao, executarHidratacao, type ModoHidratacao } from './modoHidratacao';
 import { gravarEstadoLocal, limparEstadoLocal } from './assinatura';
+import { minhaAssinaturaAsaas } from './asaas';
 import { bloqueioEntrada, type ContaParaEntrada, type StatusAssinatura } from '../features/assinatura/maquinaEstados';
 import { classificarFalhaPerfil, ehFalhaDeTransporte, type FalhaPerfil } from './falhaPerfil';
 
@@ -26,6 +27,8 @@ export interface LoginResultado {
   aguardandoLiberacao?: boolean;
   // conta de teste (plano 'trial') com prazo vencido — a tela de login mostra o botão "Assinar agora"
   trialExpirado?: boolean;
+  // assinou pelo botão do login e o pagamento (Asaas) ainda não caiu: link da fatura em aberto
+  faturaPendente?: string;
 }
 
 export interface VerificaAcessoResultado {
@@ -403,7 +406,16 @@ async function concluirEntrada(email: string): Promise<LoginResultado> {
   }
   const motivo = bloqueioEntrada(perfilParaEntrada(perfil), new Date());
   if (motivo === 'inativo') {
+    // conta criada pelo botão "Assinar" esperando o pagamento: mostra a fatura em aberto
+    const asaas = await minhaAssinaturaAsaas().catch(() => null);
     await supabase.auth.signOut(SO_LOCAL);
+    if (asaas && (asaas.status === 'aguardando' || asaas.status === 'atrasada')) {
+      return {
+        sucesso: false,
+        faturaPendente: asaas.faturaUrl ?? undefined,
+        erro: 'Seu pagamento ainda não foi confirmado. Assim que ele cair, o acesso é liberado sozinho.',
+      };
+    }
     return { sucesso: false, erro: 'Acesso ainda não liberado pelo administrador.' };
   }
   if (motivo === 'expirado') {

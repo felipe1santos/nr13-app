@@ -60,7 +60,7 @@ export function podeEscreverAssinatura(): boolean {
 export function textoBloqueio(): string {
   switch (statusAssinaturaLocal()) {
     case 'graca':
-      return 'A cobrança no seu cartão não foi aprovada. Regularize para não perder o acesso.';
+      return 'O pagamento da assinatura está em atraso. Regularize para não perder o acesso.';
     case 'cancelada_no_prazo':
       return 'Sua assinatura foi cancelada e o acesso termina no fim do período já pago.';
     case 'trial':

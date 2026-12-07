@@ -35,7 +35,7 @@ export default function BarraAssinatura() {
   const dias = calcularDiasRestantes(assinaturaAte());
   const texto =
     status === 'graca'
-      ? `Não conseguimos cobrar seu cartão. Regularize em ${dias ?? 0} dia(s) para não perder o acesso.`
+      ? `O pagamento da assinatura está em atraso. Regularize em ${dias ?? 0} dia(s) para não perder o acesso.`
       : status === 'cancelada_no_prazo'
         ? `Assinatura cancelada. Seu acesso termina em ${dias ?? 0} dia(s).`
         : 'Sua assinatura está suspensa. O sistema está em modo somente leitura.';

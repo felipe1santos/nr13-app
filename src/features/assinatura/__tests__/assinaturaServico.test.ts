@@ -52,7 +52,7 @@ describe('espelho local da assinatura', () => {
     gravarEstadoLocal({ status: 'somente_leitura', ate: null });
     expect(textoBloqueio()).toContain('suspensa');
     gravarEstadoLocal({ status: 'graca', ate: new Date(Date.now() + 86_400_000).toISOString() });
-    expect(textoBloqueio()).toContain('cartão');
+    expect(textoBloqueio()).toContain('atraso');
   });
 
   it('troca de conta sem logout explicito nao herda o espelho da conta anterior', () => {

@@ -1,0 +1,46 @@
+/* Formulário de assinatura (Asaas) — usado no login e na barra de assinatura. */
+.fa-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.fa-planos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fa-plano {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 12px; border: 1.5px solid #d6dde2; border-radius: 10px; background: #fff;
+  cursor: pointer; text-align: left; transition: border-color .15s, box-shadow .15s;
+}
+.fa-plano:hover { border-color: #0e6f85; }
+.fa-plano.ativo { border-color: #0a5a6e; box-shadow: 0 0 0 3px rgba(10, 90, 110, .18); background: #f3f9fb; }
+.fa-plano-titulo { font-size: 12px; font-weight: 600; color: #0a5a6e; text-transform: uppercase; letter-spacing: .04em; }
+.fa-plano-preco { font-size: 20px; font-weight: 700; color: #14181c; }
+.fa-plano-detalhe { font-size: 11.5px; color: #5b6670; }
+.fa-inclui { margin: 0; font-size: 12px; color: #5b6670; }
+.fa-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #333b42; }
+.fa-campo input {
+  height: 38px; padding: 0 10px; border: 1px solid #cfd7dd; border-radius: 8px; font-size: 14px; font-weight: 400;
+  background: #fff; color: #14181c;
+}
+.fa-campo input:focus { outline: none; border-color: #0a5a6e; box-shadow: 0 0 0 3px rgba(10, 90, 110, .18); }
+.fa-opc { font-weight: 400; color: #8a949c; }
+.fa-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fa-dica { margin: -2px 0 0; font-size: 11.5px; color: #5b6670; }
+.fa-erro { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fdecec; color: #b42318; font-size: 13px; }
+.fa-btn {
+  height: 44px; border: 0; border-radius: 10px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.fa-btn:hover { background: #15803d; }
+.fa-btn:disabled { opacity: .7; cursor: default; }
+.fa-seguro { margin: 0; font-size: 11.5px; color: #5b6670; text-align: center; }
+@media (max-width: 480px) { .fa-dupla, .fa-planos { grid-template-columns: 1fr; } }
+
+/* modal do login */
+.fa-modal-fundo { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8, 11, 16, .65); }
+.fa-modal { width: 100%; max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; background: #fbfbfb; border-radius: 14px; border-top: 5px solid #16a34a; padding: 22px 22px 18px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+.fa-modal h3 { margin: 0 0 4px; font-size: 20px; color: #14181c; }
+.fa-modal-sub { margin: 0 0 14px; font-size: 13px; color: #5b6670; }
+.fa-modal-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.fa-fechar { border: 0; background: transparent; font-size: 22px; line-height: 1; color: #5b6670; cursor: pointer; padding: 2px 6px; }
+.fa-pronto { text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.fa-pronto a.fa-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.fa-btn-assinar-login {
+  width: 100%; height: 42px; margin-top: 10px; border: 1.5px solid #16a34a; border-radius: 10px; background: #f0fdf4;
+  color: #15803d; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.fa-btn-assinar-login:hover { background: #dcfce7; }

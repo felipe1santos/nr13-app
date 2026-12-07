@@ -1,14 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { carregarPerfil, perfilParaEntrada, usuarioLogado } from '../services/auth';
 import { bloqueioEntrada } from '../features/assinatura/maquinaEstados';
-import {
-  statusAssinaturaLocal,
-  marcarSucessoPendente,
-  marcarSucessoExibido,
-  montarUrlCheckout,
-  obterUrlCheckout,
-  urlCheckoutSincrona,
-} from '../services/assinatura';
+import { statusAssinaturaLocal, marcarSucessoPendente, marcarSucessoExibido } from '../services/assinatura';
+import FormAssinaturaAsaas from './FormAssinaturaAsaas';
 import { emitirAviso } from '../services/eventos';
 import { Icone } from './Icone';
 
@@ -18,16 +12,16 @@ const LIMITE_MS = 15 * 60_000;
  *  de verdade — ver comentário no `.then()` abaixo. */
 const LEITURAS_RUINS_PARA_CONCLUIR = 2;
 
-// A Kiwify não tem checkout embutido (só página hospedada), então abrimos em outra aba
-// e ficamos perguntando o status ao servidor: quando o webhook chegar, a tela libera
-// sozinha, sem F5 nem novo login.
+// 07/12/2026: cobrança pelo Asaas (antes Kiwify). O formulário gera a fatura da PRÓPRIA conta
+// (Edge asaas_assinar com a sessão), a fatura abre em outra aba e ficamos perguntando o status
+// ao servidor: quando o webhook (asaas_webhook) chegar, a tela libera sozinha, sem F5 nem novo login.
 export default function ModalAssinatura({ aberto, onFechar }: { aberto: boolean; onFechar: () => void }) {
   const [aguardando, setAguardando] = useState(false);
   // Depois que já abriu o checkout uma vez, o timeout de 15min não deve reabrir outra aba —
   // quem já pagou e só está esperando o webhook atrasado só precisa reconsultar o servidor.
   const [jaAbriuCheckout, setJaAbriuCheckout] = useState(false);
   const email = usuarioLogado() ?? '';
-  const [urlBase, setUrlBase] = useState(urlCheckoutSincrona);
+  const [fatura, setFatura] = useState<string | null>(null);
 
   // onFechar é recriado a cada render do pai (BarraAssinatura define uma arrow function
   // inline). Se ele entrasse nas deps do efeito de polling abaixo, cada re-render do pai
@@ -43,20 +37,6 @@ export default function ModalAssinatura({ aberto, onFechar }: { aberto: boolean;
   // leitura normal e a cada nova rodada de polling — ver justificativa no `.then()` abaixo.
   const leiturasRuinsRef = useRef(0);
 
-  // O link vive em config_global (você troca de plano sem novo deploy). Enquanto a consulta
-  // não volta — ou se ela falhar — vale o padrão, para o botão nunca ficar morto. A busca é
-  // a mesma de services/assinatura.ts (cache compartilhado com o botão da tela de login).
-  useEffect(() => {
-    if (!aberto) return;
-    let vivo = true;
-    void obterUrlCheckout().then((u) => {
-      if (vivo) setUrlBase(u);
-    });
-    return () => {
-      vivo = false;
-    };
-  }, [aberto]);
-
   // Fechar o modal (botão "Fechar" ou clique fora) cancela a espera: se o usuário reabrir
   // depois, começa limpo a partir do botão "Ir para o pagamento" — não deixa um polling
   // "fantasma" correndo com o modal escondido.
@@ -64,6 +44,7 @@ export default function ModalAssinatura({ aberto, onFechar }: { aberto: boolean;
     if (!aberto) {
       setAguardando(false);
       setJaAbriuCheckout(false);
+      setFatura(null);
     }
   }, [aberto]);
 
@@ -147,38 +128,44 @@ export default function ModalAssinatura({ aberto, onFechar }: { aberto: boolean;
 
   if (!aberto) return null;
 
-  const uid = localStorage.getItem('nr13_uid') ?? '';
-  const url = montarUrlCheckout(urlBase, email, uid);
-
   return (
     <div className="modal-aviso-fundo" role="dialog" aria-modal="true" onClick={onFechar}>
-      <div className="modal-aviso erro" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-aviso erro" onClick={(e) => e.stopPropagation()} style={fatura ? undefined : { maxWidth: 480, textAlign: 'left' }}>
         <span className="modal-aviso-ic"><Icone nome="shield" tam={30} /></span>
         <h3>Assinatura NR-13</h3>
-        <p>
-          Plano mensal, cobrança automática no cartão. Ao concluir o pagamento nesta nova aba,
-          esta tela libera sozinha — não precisa recarregar nem entrar de novo.
-        </p>
-        <div className="modal-aviso-acoes">
-          <button
-            type="button"
-            className="modal-aviso-btn principal"
-            onClick={() => {
-              // Só reabre a aba do checkout na 1ª vez (ou se o usuário fechou o modal e
-              // recomeçou do zero). Depois do timeout de 15min, quem já pagou e só teve o
-              // webhook atrasado precisa só reconsultar o servidor — reabrir o checkout de
-              // novo seria confuso (pareceria pedir para pagar de novo).
-              if (!jaAbriuCheckout) {
-                window.open(url, '_blank', 'noopener,noreferrer');
-                setJaAbriuCheckout(true);
-              }
-              setAguardando(true);
-            }}
-          >
-            {aguardando ? 'Aguardando confirmação…' : jaAbriuCheckout ? 'Verificar novamente' : 'Ir para o pagamento'}
-          </button>
-          <button type="button" className="modal-aviso-btn" onClick={onFechar}>Fechar</button>
-        </div>
+        {!fatura ? (
+          <FormAssinaturaAsaas logado emailInicial={email} onFatura={(url) => setFatura(url)} />
+        ) : (
+          <>
+            <p>
+              Fatura pronta (Pix, boleto ou cartão). Ao concluir o pagamento na nova aba, esta tela
+              libera sozinha — não precisa recarregar nem entrar de novo.
+            </p>
+            <div className="modal-aviso-acoes">
+              <a
+                className="modal-aviso-btn principal"
+                href={fatura}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                onClick={(e) => {
+                  // Depois da 1ª abertura só reconsulta o servidor (quem já pagou espera o webhook).
+                  if (jaAbriuCheckout) e.preventDefault();
+                  setJaAbriuCheckout(true);
+                  setAguardando(true);
+                }}
+              >
+                {aguardando ? 'Aguardando confirmação…' : jaAbriuCheckout ? 'Verificar novamente' : 'Abrir fatura e pagar'}
+              </a>
+              <button type="button" className="modal-aviso-btn" onClick={onFechar}>Fechar</button>
+            </div>
+          </>
+        )}
+        {!fatura && (
+          <div className="modal-aviso-acoes">
+            <button type="button" className="modal-aviso-btn" onClick={onFechar}>Fechar</button>
+          </div>
+        )}
       </div>
     </div>
   );
