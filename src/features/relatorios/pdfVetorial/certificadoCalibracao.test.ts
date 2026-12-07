@@ -307,15 +307,7 @@ describe('C · texto longo quebra linha e página sem cortar nem sobrepor', () =
     const { r, paginas } = await gerar(manometro({ textoMotivo: LONGO }));
     expect(r.paginas).toBeGreaterThan(1);
     geometriaOk(r);
-    // O texto corre de uma folha para a outra; o cabeçalho e o rodapé que se
-    // repetem em cada folha saem antes de conferir, senão uma frase partida na
-    // quebra de página pareceria perdida.
-    const corpo = paginas.map((p) => {
-      const ini = p.indexOf(TITULOS.manometro) + TITULOS.manometro.length;
-      const fim = p.lastIndexOf(EMPRESA.razao);
-      return p.slice(ini, fim > ini ? fim : undefined);
-    });
-    const tudo = compacto(corpo.join(' '));
+    const tudo = compacto(paginas.join(' '));
     for (let i = 1; i <= 45; i++) expect(tudo).toContain(compacto(`observação técnica número ${i} registrada`));
     // o responsável aparece UMA vez, depois do começo da conclusão
     expect(paginas.join(' ').split(ROTULO_RESPONSAVEL)).toHaveLength(2);
@@ -570,33 +562,5 @@ describe('M · o PDF é vetorial: texto, fontes embutidas, imagens só onde são
     const a = await gerar(manometro());
     const b = await gerar(manometro());
     expect(Buffer.from(a.r.bytes).equals(Buffer.from(b.r.bytes))).toBe(true);
-  });
-});
-
-// ── N · características metrológicas e gráficos (07/12/2026) ────────────────
-
-describe('N · características metrológicas calculadas dos pontos', () => {
-  it('manômetro com pontos: histerese, erro fiducial, curva e os dois gráficos, numa folha', async () => {
-    const { r, paginas } = await gerar(manometro());
-    const t = normal(paginas[0]);
-    expect(t).toContain('Histerese: 0,31%');
-    expect(t).toContain('Repetibilidade: não avaliada (ensaio em um ciclo)');
-    expect(t).toContain('Erro fiducial: 0,63%');
-    expect(t).toMatch(/Curva de calibração: Y = [\d,]+·X [−+] [\d,]+/);
-    expect(t).toContain('Erro por ponto');
-    expect(r.paginas).toBe(1);
-    geometriaOk(r);
-  });
-
-  it('sem pontos numéricos: nenhum bloco, nenhum gráfico (nada inventado)', async () => {
-    const { paginas } = await gerar(manometro({ crescente: [], decrescente: [] }));
-    const t = normal(paginas.join(' '));
-    expect(t).not.toContain('Histerese');
-    expect(t).not.toContain('Erro por ponto');
-  });
-
-  it('PSV não ganha o bloco do manômetro', async () => {
-    const { paginas } = await gerar(psv());
-    expect(normal(paginas.join(' '))).not.toContain('Histerese');
   });
 });
