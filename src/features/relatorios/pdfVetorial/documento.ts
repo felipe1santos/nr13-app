@@ -435,7 +435,8 @@ export class Documento {
 
   /** Abre uma folha nova, com cabeçalho e rodapé, e devolve o cursor ao topo. */
   novaFolha(): void {
-    if (this.pagina > 0) this.pdf.addPage();
+    // Explícito: depois de uma prancha DEITADA, `addPage()` repetiria o formato dela.
+    if (this.pagina > 0) this.pdf.addPage('a4', 'p');
     this.pagina++;
     if (this.secaoElastica !== null) {
       this.folhaDaSecao++;
@@ -475,6 +476,23 @@ export class Documento {
         this.classificar(!this.cab.logo),
       );
     }
+  }
+
+  /**
+   * 07/12/2026 · uma folha DEITADA (A4 paisagem) desenhada inteira por quem
+   * chama — a prancha do croqui, com moldura própria e sem o cabeçalho das
+   * folhas em pé. Depois dela, a próxima seção abre folha nova, em pé
+   * (`novaFolha` pede A4 retrato explicitamente).
+   */
+  folhaPaisagem(desenhar: (pdf: jsPDF, rotuloFolha: string) => void): void {
+    this.pdf.addPage('a4', 'l');
+    // Documento que COMEÇA pela prancha: a 1ª página (em pé, criada com o PDF)
+    // dá lugar à deitada.
+    if (this.pagina === 0) this.pdf.deletePage(1);
+    this.pagina++;
+    const n = this.numeroDaPagina ? this.numeroDaPagina(this.pagina) : this.pagina;
+    desenhar(this.pdf, this.total > 0 ? `Folha ${n} de ${this.total}` : `Folha ${n}`);
+    this.cursor = LIMITE_CORPO;
   }
 
   /** Quanto ainda cabe nesta folha. */

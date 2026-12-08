@@ -1,4 +1,5 @@
-import { desenharPranchaCroqui } from './folhasProntuario';
+import { desenharPranchaCroqui, folhaPranchaDeitada } from './folhasProntuario';
+import { iniciaisDe } from '../../modelador/pranchaCroqui';
 import { BORDA_FINA, CAIXA, COR, FONTE, LIMITE_CORPO, PT, alturaLinha } from './documentoA4';
 import { secoesPresentes, type SecaoRelatorio } from './composicao';
 import { ALTURA_GRAFICO_TH, desenharGraficoTh, numeroDoTexto, pontosDaCurva } from './graficoTh';
@@ -523,9 +524,22 @@ export function folhaSumario(
  */
 export function folhaCroquiEquipamento(doc: Documento, m: ModeloRelatorio): void {
   if (!m.croquiEquipamento) return;
+  const ref = m.croquiEquipamento.croqui.referencia;
+  if (ref) {
+    // Empresa e engenheiro já resolvidos (logo e rubrica do cofre), congelados no relatório.
+    const eng = m.assinantes.find((a) => a.papel === 'engenheiro' && a.nome) ?? null;
+    folhaPranchaDeitada(doc, m.croquiEquipamento, {
+      ...ref,
+      revisao: { ...ref.revisao, data: m.emissao ?? ref.revisao.data },
+      empresa: { razao: m.empresa.razao, logo: m.empresa.logo },
+      responsavel: eng
+        ? { nome: eng.nome, funcao: eng.funcao, registro: eng.registro, rubrica: eng.rubrica, iniciais: iniciaisDe(eng.nome) }
+        : null,
+    });
+  }
   doc.novaFolha();
   doc.banner('3.1 CROQUI DO EQUIPAMENTO');
-  desenharPranchaCroqui(doc, m.croquiEquipamento);
+  desenharPranchaCroqui(doc, m.croquiEquipamento, { soVistas2d: !!ref });
 }
 
 export function folhaIdentificacao(doc: Documento, m: ModeloRelatorio): void {

@@ -1,3 +1,4 @@
+import { desenharPranchaReferencia, type FontePranchaReferencia } from './pranchaReferencia';
 import { CAIXA, COR, FONTE, LIMITE_CORPO } from './documentoA4';
 import { foto, imagemEncaixada } from './primitivas';
 import type { CelulaDoc, Documento } from './documento';
@@ -349,10 +350,14 @@ export function folhaProntCroqui(doc: Documento, m: ModeloProntuario): void {
   // inteira, e espremê-la no que sobrou da página anterior devolveria o
   // croqui-risco que a prancha veio consertar.
   doc.tituloFolha = 'Croqui do equipamento';
+  // 07/12/2026 · com o modelo do croqui, a 1ª folha é a PRANCHA DEITADA (clone
+  // da referência do dono); as vistas cotadas 2D seguem na folha em pé.
+  const ref = m.croqui.referencia;
+  if (ref) folhaPranchaDeitada(doc, m, ref);
   doc.novaFolha();
   doc.banner('4. CROQUI DO EQUIPAMENTO E DIMENSÕES');
 
-  desenharPranchaCroqui(doc, m);
+  desenharPranchaCroqui(doc, m, { soVistas2d: !!ref });
 
   if (m.dimensoes.length > 0) {
     doc.y += 2;
@@ -605,6 +610,27 @@ function desenharCroqui(
 }
 
 /**
+ * 07/12/2026 · a folha DEITADA no formato da referência. `extra` completa
+ * empresa e responsável quando o modelo os resolve só na hora de desenhar
+ * (relatório: logo/rubrica vêm do cofre).
+ */
+export function folhaPranchaDeitada(
+  doc: Documento,
+  m: PranchaFonte,
+  ref: Omit<FontePranchaReferencia, 'imagens' | 'folha'>,
+): void {
+  const cache = (doc as unknown as { __croquis?: Map<string, { png: string; proporcao: number }> }).__croquis;
+  const img = (svg: string | null) => (svg ? cache?.get(svg) : undefined);
+  doc.folhaPaisagem((pdf, folha) =>
+    desenharPranchaReferencia(pdf, {
+      ...ref,
+      imagens: { perspectiva: img(m.croqui.perspectiva), elevacao: img(m.croqui.elevacao), topo: img(m.croqui.topo) },
+      folha,
+    }),
+  );
+}
+
+/**
  * O que a prancha "Croqui do equipamento" precisa — o prontuário e o relatório
  * (seção 3.1) entregam isto das MESMAS chaves (`nr13_modelo3d_`,
  * `nr13_croqui2d_`, ficha, prontuário).
@@ -617,6 +643,7 @@ export interface PranchaFonte {
     perspectiva: string | null;
     elevacao: string | null;
     topo: string | null;
+    referencia?: Omit<FontePranchaReferencia, 'imagens' | 'folha'>;
   };
   dimensoesProjeto: [string, string | null][];
   dadosPrancha: [string, string | null][];
@@ -630,13 +657,15 @@ export interface PranchaFonte {
  * seguinte, se não couberem — nunca espremidas). Quem chama já abriu a folha
  * e o banner.
  */
-export function desenharPranchaCroqui(doc: Documento, m: PranchaFonte): void {
-  if (m.dimensoesProjeto.length > 0) {
-    doc.faixa('DIMENSÕES DE PROJETO');
-    tabelaChaveValor(doc, m.dimensoesProjeto);
+export function desenharPranchaCroqui(doc: Documento, m: PranchaFonte, opcoes: { soVistas2d?: boolean } = {}): void {
+  if (!opcoes.soVistas2d) {
+    if (m.dimensoesProjeto.length > 0) {
+      doc.faixa('DIMENSÕES DE PROJETO');
+      tabelaChaveValor(doc, m.dimensoesProjeto);
+    }
+    desenharPerspectivaComDados(doc, m);
+    desenharElevacaoETopo(doc, m);
   }
-  desenharPerspectivaComDados(doc, m);
-  desenharElevacaoETopo(doc, m);
 
   const vistas: [string, string | null][] = [
     ['VISTA LONGITUDINAL', m.croqui.longitudinal],

@@ -7,7 +7,8 @@ import { numeroBr, numeroDoStorage, pontosUltrassom, textoOu, type FotoModelo } 
 import { FATORES_CONVERSAO, formatarValor, unidadeValida } from '../../../calc/unidades';
 import { espessuraDoProntuarioSalvo, type EspessuraProntuario } from '../../prontuarios/espessuraProntuario';
 import { rotuloClasseFluido, rotuloTipoEquipamento } from './rotulos';
-import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo, vistasDoModelo } from '../../modelador/pranchaCroqui';
+import { dimensoesDeProjeto, dimensoesReferencia, iniciaisDe, modeloVasoValido, perspectivaDoModelo, vistasDoModelo } from '../../modelador/pranchaCroqui';
+import type { FontePranchaReferencia } from './pranchaReferencia';
 
 /**
  * Fase 12 · o MODELO do PRONTUÁRIO — a ponte de dados das 6 folhas.
@@ -205,6 +206,8 @@ export interface ModeloProntuario {
     /** 07/12/2026 · elevação lateral cotada e vista de topo (sombreadas, do mesmo modelo). */
     elevacao: string | null;
     topo: string | null;
+    /** 07/12/2026 · dados da prancha deitada (clone da referência). Só vaso com modelo. */
+    referencia?: Omit<FontePranchaReferencia, 'imagens' | 'folha'>;
   };
   /** 07/12/2026 · "DIMENSÕES DE PROJETO" da prancha, do modelo do croqui. */
   dimensoesProjeto: [string, string | null][];
@@ -406,7 +409,7 @@ export function montarModeloProntuario(tag: string, fontes: FontesProntuario = {
     'PRONT-MEMORIAL.html',
   ];
 
-  return {
+  const modelo: ModeloProntuario = {
     tag,
     tipoEquipamento: tipo,
     subtipo: textoOu(txt(info.subtipo), ''),
@@ -577,6 +580,44 @@ export function montarModeloProntuario(tag: string, fontes: FontesProntuario = {
       .map((f) => ({ dataUrl: String(f.base64 ?? ''), descricao: String(f.descricao ?? '') }))
       .filter((f) => f.dataUrl.startsWith('data:image')),
   };
+  // 07/12/2026 · a prancha deitada (clone da referência do dono).
+  if (modelo.dimensoesProjeto.length > 0 && modeloVasoValido(modelo3d)) {
+    const eng = modelo.assinantes.find((a) => a.folhas.length > 0) ?? modelo.assinantes[0] ?? null;
+    const u = FATORES_CONVERSAO[unidade].labelPressao;
+    const comps = (calc.componentes ?? []) as Record<string, unknown>[];
+    const comp0 = comps[0] ?? {};
+    const comT = comps.find((c) => /tampo|tampa/i.test(String(c.nome ?? ''))) ?? {};
+    // `naUnidade` (formatarValor) já devolve o valor COM a unidade.
+    const comU = (v: string | null) => v;
+    void u;
+    const temp = txt(dados.tempProjeto);
+    modelo.croqui.referencia = {
+      tag,
+      cliente: modelo.cliente.razao,
+      revisao: { rev: textoOu(modelo.revisao, '0'), data: textoOu(modelo.dataRevisao ?? modelo.emissao, '—'), descricao: 'EMISSÃO INICIAL' },
+      dimensoes: dimensoesReferencia(modelo3d),
+      dados: [
+        ['Fabricante', txt(info.fabricante)],
+        ['Ano de Fabricação', txt(dados.dataFabricacao ?? info.ano)],
+        ['Nº Série', txt(dados.nroSerie ?? info.numeroSerie)],
+        ['Pressão de Projeto', txt(dados.pressaoProjeto)],
+        ['Pressão de Trabalho', comU(naUnidade(numeroDoStorage(info.pmoAdotadaMpa)))],
+        ['Pressão de Teste', comU(naUnidade(pthMpa))],
+        ['Temperatura de Projeto', temp ? (/°C/.test(temp) ? temp : `${temp} °C`) : null],
+        ['PMTA', comU(naUnidade(pmtaMpa))],
+        ['Eficiência de Solda', txt(comp0.E)],
+        ['Espessura Nominal Casco', txt(comp0.tNom) ? `${txt(comp0.tNom)} mm` : null],
+        ['Espessura Nominal Tampo', txt(comT.tNom) ? `${txt(comT.tNom)} mm` : null],
+        ['Material de Construção', txt(dados.fundoCorpo) ?? txt(comp0.material)],
+        ['Norma de Fabricação', txt(dados.codigoProjeto ?? info.codigoProjeto)],
+      ],
+      empresa: { razao: modelo.empresa.razao, logo: modelo.empresa.logo },
+      responsavel: eng
+        ? { nome: eng.nome, funcao: eng.funcao, registro: eng.registro, rubrica: eng.rubrica, iniciais: iniciaisDe(eng.nome) }
+        : null,
+    };
+  }
+  return modelo;
 }
 
 /** As folhas do prontuário para aquele tipo — espelha `paginasProntuario`. */

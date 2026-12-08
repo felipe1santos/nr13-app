@@ -74,6 +74,56 @@ export function vistasDoModelo(m: unknown): { elevacao: string | null; topo: str
   return { elevacao: gerarVistaControle(m, 'elevacao')?.svg ?? null, topo: gerarVistaControle(m, 'topo')?.svg ?? null };
 }
 
+const NOME_TAMPO: Record<string, string> = {
+  eliptico: 'elíptico 2:1',
+  toriesferico: 'toriesférico',
+  hemisferico: 'hemisférico',
+  plano: 'plano',
+};
+
+/**
+ * 07/12/2026 · as linhas de "DIMENSÕES DE PROJETO — MEMÓRIA DE CÁLCULO" na
+ * redação da prancha de referência do dono.
+ */
+export function dimensoesReferencia(m: ModeloVaso): [string, string | null][] {
+  const D = num(m.diametroInterno);
+  const tc = num(m.espessuraCasco);
+  const vertical = m.orientacao !== 'horizontal';
+  const [n1, n2] = vertical ? ['superior', 'inferior'] : ['esquerdo', 'direito'];
+  const esp = (t: TampoModelo, pos: string) => {
+    const e = num(t.espessura);
+    const rot = t.tipo === 'plano' ? `Espessura da tampa plana ${pos === 'superior' ? 'superior' : pos}` : `Espessura do tampo ${pos}`;
+    return [rot, mm(e, e !== null && e % 1 ? 1 : 0)] as [string, string | null];
+  };
+  const curto = (t: TampoModelo) => (t.tipo === 'plano' ? 'plano' : NOME_TAMPO[t.tipo] ?? t.tipo);
+  return [
+    ['Diâmetro externo do vaso', D !== null && tc !== null ? `Ø ${mm(D + 2 * tc)}` : null],
+    ['Diâmetro interno do vaso', D !== null ? `Ø ${mm(D)}` : null],
+    ['Comprimento do casco cilíndrico', mm(num(m.comprimentoCilindro))],
+    ['Espessura do casco', mm(tc, tc !== null && tc % 1 ? 2 : 0)],
+    esp(m.tampo1, n1),
+    esp(m.tampo2, n2),
+    ['Comprimento total (ápice a ápice)', mm(comprimentoTotalMm(m))],
+    [
+      'Tampos',
+      vertical
+        ? `Inf. ${curto(m.tampo2)} / Sup. ${curto(m.tampo1)}`
+        : `Esq. ${curto(m.tampo1)} / Dir. ${curto(m.tampo2)}`,
+    ],
+  ];
+}
+
+/** Iniciais do nome (para o quadro RESPONSÁVEL): "Enio Costa Soeiro" → "ECS". */
+export function iniciaisDe(nome: string | null | undefined): string {
+  return String(nome ?? '')
+    .split(/\s+/)
+    .filter((p) => p.length > 2 || /^[A-ZÁÉÍÓÚ]/.test(p))
+    .filter((p) => !/^(da|de|do|das|dos|e)$/i.test(p))
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('')
+    .slice(0, 4);
+}
+
 export const NOTA_ILUSTRATIVA =
   'Vista em perspectiva ilustrativa, sem escala, gerada a partir do modelo do croqui do equipamento. ' +
   'Valores dimensionais conforme memória de cálculo e vistas cotadas.';

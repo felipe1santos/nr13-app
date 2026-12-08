@@ -28,7 +28,7 @@ import { normalizarFotos, type FotoDescrita } from '../../inspecoes/fotosDescrit
 import { numeroDoRelatorio, type RelatorioMeta } from '../tipos';
 import { modeloAcumulacao, type ModeloAcumulacao } from './modeloAcumulacao';
 import { acumulacaoPreenchida, type DadosAcumulacao } from '../../inspecoes/acumulacao';
-import { dimensoesDeProjeto, modeloVasoValido, perspectivaDoModelo, vistasDoModelo } from '../../modelador/pranchaCroqui';
+import { dimensoesDeProjeto, dimensoesReferencia, modeloVasoValido, perspectivaDoModelo, vistasDoModelo } from '../../modelador/pranchaCroqui';
 import type { PranchaFonte } from './folhasProntuario';
 import { rotuloClasseFluido, rotuloEnquadramento, rotuloResposta, rotuloResultado, rotuloSubtipo, rotuloTipoEquipamento } from './rotulos';
 
@@ -1368,6 +1368,11 @@ export function montarModeloRelatorio(tag: string, fontes?: FontesDoModelo): Mod
       const c2 = ler<{ longitudinal?: string; transversal?: string; detalheTampo?: string }>(`nr13_croqui2d_${tag}`) ?? {};
       const u = rotuloPressao(unidade);
       const projeto = naUnidade(pressaoDeProjetoMpa(tag));
+      const comU = (v: string | null) => (v ? `${v} ${u}` : null);
+      const comps = (calc.componentes ?? []) as Record<string, unknown>[];
+      const comp0 = comps[0] ?? {};
+      const comT = comps.find((c) => /tampo|tampa/i.test(String(c.nome ?? ''))) ?? {};
+      const temp = dadoDe(casco, 'temp') ?? temperaturaAutoclave;
       return {
         croqui: {
           longitudinal: txt(c2.longitudinal),
@@ -1375,6 +1380,32 @@ export function montarModeloRelatorio(tag: string, fontes?: FontesDoModelo): Mod
           detalheTampo: txt(c2.detalheTampo),
           perspectiva: perspectivaDoModelo(modelo3d),
           ...vistasDoModelo(modelo3d),
+          // 07/12/2026 · prancha deitada (clone da referência). Empresa e
+          // responsável entram na hora de desenhar, já com logo/rubrica resolvidas.
+          referencia: {
+            tag,
+            cliente: txt(emps.razaoSocial ?? emps.nomeFantasia),
+            // A data é a de emissão do relatório (`m.emissao`), preenchida na folha.
+            revisao: { rev: '0', data: '—', descricao: 'EMISSÃO INICIAL' },
+            dimensoes: dimensoesReferencia(modelo3d),
+            dados: [
+              ['Fabricante', txt(info.fabricante)],
+              ['Ano de Fabricação', txt(info.ano)],
+              ['Nº Série', txt(info.numeroSerie)],
+              ['Pressão de Projeto', comU(projeto)],
+              ['Pressão de Trabalho', comU(pmo.valor)],
+              ['Pressão de Teste', comU(pth.valor)],
+              ['Temperatura de Projeto', temp ? (/°C/.test(temp) ? temp : `${temp} °C`) : null],
+              ['PMTA', comU(pmta.valor)],
+              ['Eficiência de Solda', txt(comp0.E)],
+              ['Espessura Nominal Casco', txt(comp0.tNom) ? `${txt(comp0.tNom)} mm` : null],
+              ['Espessura Nominal Tampo', txt(comT.tNom) ? `${txt(comT.tNom)} mm` : null],
+              ['Material de Construção', dadoDe(casco, 'mat') ?? compCorpo?.material ?? txt(info.materialCorpo)],
+              ['Norma de Fabricação', txt(info.codigoProjeto)],
+            ],
+            empresa: { razao: '', logo: null },
+            responsavel: null,
+          },
         },
         dimensoesProjeto: dimensoesDeProjeto(modelo3d),
         dadosPrancha: [
