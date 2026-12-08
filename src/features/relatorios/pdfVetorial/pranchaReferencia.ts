@@ -74,8 +74,15 @@ function versalete(pdf: jsPDF, texto: string, x: number, y: number, tam: number,
 function caber(pdf: jsPDF, texto: string, x: number, y: number, larg: number, tam: number, opts: { align?: 'left' | 'right' | 'center' } = {}): void {
   let t = tam;
   pdf.setFontSize(t);
-  while (t > 4 && pdf.getTextWidth(texto) > larg) pdf.setFontSize((t -= 0.25));
-  pdf.text(texto, x, y, { align: opts.align ?? 'left' });
+  const minimo = Math.max(5, tam * 0.6);
+  while (t > minimo && pdf.getTextWidth(texto) > larg) pdf.setFontSize((t -= 0.25));
+  // Ainda não coube no tamanho mínimo legível: corta com reticências (nunca vaza da célula).
+  let saida = texto;
+  if (pdf.getTextWidth(saida) > larg) {
+    while (saida.length > 1 && pdf.getTextWidth(saida + '…') > larg) saida = saida.slice(0, -1);
+    saida = saida.trimEnd() + '…';
+  }
+  pdf.text(saida, x, y, { align: opts.align ?? 'left' });
 }
 
 const ou = (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '—');
