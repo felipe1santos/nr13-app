@@ -98,6 +98,7 @@ export const ROTULOS_FOLHA: Readonly<Record<string, string>> = {
   'CAPA.html': 'Capa',
   'SUMARIO.html': 'Sumário',
   'PLACA.html': 'Placa de Identificação',
+  'CROQUI-EQUIPAMENTO.html': 'Croqui do Equipamento (perspectiva 3D + vistas)',
   'PRONTUARIO.html': 'Prontuário',
   'CLASSIFICACAO-RISCO.html': 'Caracterização (Classificação de Risco)',
   'RESUMO-MEMORIAL.html': 'Resumo do Memorial',
