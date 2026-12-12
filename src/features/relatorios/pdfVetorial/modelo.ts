@@ -31,6 +31,7 @@ import { acumulacaoPreenchida, type DadosAcumulacao } from '../../inspecoes/acum
 import { dimensoesDeProjeto, dimensoesReferencia, modeloVasoValido, perspectivaDoModelo, vistasDoModelo } from '../../modelador/pranchaCroqui';
 import type { PranchaFonte } from './folhasProntuario';
 import { rotuloClasseFluido, rotuloEnquadramento, rotuloResposta, rotuloResultado, rotuloSubtipo, rotuloTipoEquipamento } from './rotulos';
+import { RE_CASCO, RE_EXTREMIDADE } from '../../memorial/espessurasMinimas';
 
 /**
  * Fase 11 · o MODELO do relatório completo — a ponte de dados da 10C §11.3,
@@ -745,12 +746,25 @@ function componentesPorRegiao(
   componentes: Record<string, unknown>[] | undefined,
 ): Record<Regiao, Record<string, unknown> | undefined> {
   const lista = componentes ?? [];
-  const dos = (re: RegExp) => lista.filter((c) => re.test(String(c?.nome ?? '')));
-  const tampos = dos(/tampo|espelho|calota/i);
+  const nome = (c: Record<string, unknown> | undefined) => String(c?.nome ?? '');
+  const dos = (re: RegExp) => lista.filter((c) => re.test(nome(c)));
+  // 11/12/2026 · a autoclave chama as extremidades de FUNDO ("Fundo Torisférico/
+  // Plano/Cônico") e PORTA ("Porta Plana Reforçada"). Procurando só "tampo", a
+  // vertical punha a requerida do TAMPO PLANO (8,75 mm) no fundo torisférico
+  // (0,51 mm) — leitura sã saía em vermelho — e a de bancada ficava sem nenhuma.
+  // O FUNDO é a ponta inferior; tampo/porta/tampa, a superior.
+  const tampos = dos(RE_EXTREMIDADE).filter((c) => !RE_CASCO.test(nome(c)));
+  const ehFundo = (c: Record<string, unknown>) => /fundo/i.test(nome(c));
   return {
-    ts: tampos.find((c) => /superior|direit/i.test(String(c.nome))) ?? tampos[0],
-    casco: dos(/casco|costado|corpo|cilindr/i)[0],
-    ti: tampos.find((c) => /inferior|esquerd/i.test(String(c.nome))) ?? tampos[tampos.length - 1],
+    ts:
+      tampos.find((c) => /superior|direit/i.test(nome(c))) ??
+      tampos.find((c) => !ehFundo(c) && !/inferior|esquerd/i.test(nome(c))) ??
+      tampos[0],
+    casco: dos(RE_CASCO)[0],
+    ti:
+      tampos.find((c) => /inferior|esquerd/i.test(nome(c))) ??
+      tampos.find(ehFundo) ??
+      tampos[tampos.length - 1],
   };
 }
 

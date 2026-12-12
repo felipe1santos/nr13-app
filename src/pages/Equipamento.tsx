@@ -26,6 +26,7 @@ import FotoImg from '../components/FotoImg';
 import { rotaMemorial } from '../app/rotas';
 import { assinarDadosAlterados } from '../services/eventos';
 import { resumoDaFicha } from '../features/equipamento/resumoFicha';
+import { espessurasMinimasDaFicha } from '../features/memorial/espessurasMinimas';
 import { classeCategoria } from '../components/listaCobalto';
 
 const ROTULO_TIPO: Record<string, string> = {
@@ -149,6 +150,8 @@ function EquipamentoView({ tag }: { tag: string }) {
   // para a lista por causa de cache.
   if (!info) return <p>Carregando…</p>;
 
+  // Esp. mín. casco/tampo: autoclave antiga gravou o tampo no lugar do casco (11/12/2026).
+  const espMin = espessurasMinimasDaFicha(calculo);
   const pmtaMpaRaw = calculo ? parseFloat(calculo.pmta) : NaN;
   const pmtaMpa = Number.isFinite(pmtaMpaRaw) ? pmtaMpaRaw : null;
   const rotuloTipo = ROTULO_TIPO[info.tipo] + (info.subtipo && info.subtipo !== 'flamotubular' ? ` (${info.subtipo})` : '');
@@ -393,11 +396,11 @@ function EquipamentoView({ tag }: { tag: string }) {
             </div>
             <div className="resultado-item">
               <span className="lbl-view">Esp. Mín. Casco</span>
-              <span className="val-view">{calculo?.ecasco ? `${calculo.ecasco} mm` : '—'}</span>
+              <span className="val-view">{espMin.ecasco ? `${espMin.ecasco} mm` : '—'}</span>
             </div>
             <div className="resultado-item">
               <span className="lbl-view">Esp. Mín. Tampo</span>
-              <span className="val-view">{calculo?.etampo ? `${calculo.etampo} mm` : '—'}</span>
+              <span className="val-view">{espMin.etampo ? `${espMin.etampo} mm` : '—'}</span>
             </div>
               </div>
 
@@ -487,11 +490,11 @@ function EquipamentoView({ tag }: { tag: string }) {
             </div>
             <div className="resultado-item">
               <span className="lbl-view">Esp. Mín. Casco</span>
-              <span className="val-view">{calculo?.ecasco ? `${calculo.ecasco} mm` : '—'}</span>
+              <span className="val-view">{espMin.ecasco ? `${espMin.ecasco} mm` : '—'}</span>
             </div>
             <div className="resultado-item">
               <span className="lbl-view">Esp. Mín. Tampo</span>
-              <span className="val-view">{calculo?.etampo ? `${calculo.etampo} mm` : '—'}</span>
+              <span className="val-view">{espMin.etampo ? `${espMin.etampo} mm` : '—'}</span>
             </div>
               </div>
 

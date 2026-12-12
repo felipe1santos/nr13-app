@@ -1401,7 +1401,10 @@ export function folhaResumoCalculos(doc: Documento, m: ModeloRelatorio): void {
     // Então a unidade é a do cálculo — e passa a estar ESCRITA. Até aqui estas
     // oito células eram números nus. A tabela do topo desta folha (PMO/PMTA/PTH)
     // é documental e segue a unidade do equipamento, como antes.
-    const rotuloRaio = /tampo/i.test(c.nome) ? 'RAIO DA COROA (L) — mm' : 'RAIO INTERNO (Ri) — mm';
+    // 11/12/2026 · o fundo torisférico da autoclave grava em `raio` o L (coroa),
+    // e fundo/porta são extremidades: material "DO TAMPO", não "DO CASCO".
+    const rotuloRaio = /tampo|fundo torisf/i.test(c.nome) ? 'RAIO DA COROA (L) — mm' : 'RAIO INTERNO (Ri) — mm';
+    const ehExtremidade = /tampo|tampa|fundo|porta/i.test(c.nome);
     doc.tabela({
       compacta: true,
       colunas: [0.3, 0.2, 0.3, 0.2],
@@ -1425,7 +1428,7 @@ export function folhaResumoCalculos(doc: Documento, m: ModeloRelatorio): void {
           { texto: textoOu(c.raio), centro: true, valor: true, id: `${pref}.raio`, rotuloCampo: `${c.nome} — ${rotuloRaio.toLowerCase()}` },
         ],
         [
-          { texto: /tampo/i.test(c.nome) ? 'MATERIAL DO TAMPO' : 'MATERIAL DO CASCO', rotulo: true },
+          { texto: ehExtremidade ? 'MATERIAL DO TAMPO' : 'MATERIAL DO CASCO', rotulo: true },
           { texto: textoOu(c.material), centro: true, valor: true, id: `${pref}.material`, rotuloCampo: `${c.nome} — material` },
           { texto: 'TENSÃO ADMISSÍVEL (S) — MPa', rotulo: true },
           { texto: textoOu(c.s), centro: true, valor: true, id: `${pref}.tensao`, rotuloCampo: `${c.nome} — tensão admissível` },

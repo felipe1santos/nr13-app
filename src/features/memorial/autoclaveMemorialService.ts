@@ -2,6 +2,7 @@ import { ler, salvar } from '../../services/storage';
 import { atualizarCategoriaComPmta } from '../categoria/categoriaService';
 import type { ComponenteResumo } from './tiposMemorial';
 import { formatarMemorialHTML } from './formatarMemorialHTML';
+import { espessurasDosComponentes } from './espessurasMinimas';
 import {
   cilindrica,
   retangular,
@@ -246,12 +247,17 @@ export async function salvarResultadoAutoclave(
   resultado: ResultadoCalculo,
 ): Promise<void> {
   const pmta = parseFloat(resultado.t_min) >= 0 ? parseFloat(resultado.pmta) : NaN;
+  const componentes = componentesAutoclave(subtipo, dados, resultado);
+  // 11/12/2026 · "Esp. Mín. Casco/Tampo" da ficha pela LINHA do componente.
+  // `resultado.t_min` da vertical é a requerida do tampo plano, não a do costado.
+  const esp = espessurasDosComponentes(componentes);
   await salvar(`nr13_calc_${tag}`, {
     pmta: resultado.pmta,
     // 4 casas em MPa (23/11/2026): autoclave de baixa pressão perdia precisão com 2 (0,35 × 0,3505).
     pth: Number.isFinite(pmta) ? (pmta * 1.3).toFixed(4) : '',
-    ecasco: resultado.t_min,
-    componentes: componentesAutoclave(subtipo, dados, resultado),
+    ecasco: esp.ecasco ?? resultado.t_min,
+    etampo: esp.etampo ?? '',
+    componentes,
     memorialHTML: formatarMemorialHTML(resultado.log),
     logCalculo: resultado.log,
     resultado: resultado.resultado,
