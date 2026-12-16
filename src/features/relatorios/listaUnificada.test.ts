@@ -148,7 +148,9 @@ describe('a tela não tem mais duas listagens (leitura do fonte)', () => {
     // 09/09/2026 · o relatório COM arquivo passou a usar o ícone `pdf` (o mesmo
     // do menu da seção); o legado, sem arquivo, continua com a folha neutra.
     // A diferença entre os dois é justamente "existe o PDF?".
-    expect(tela).toContain("nome={r.pdfRef ? 'pdf' : 'filetext'}");
+    // 16/12/2026 · pedido do dono: a linha mostra a FOTO do equipamento (sem
+    // foto, o ícone do tipo, do sprite) no lugar do ícone de PDF.
+    expect(tela).toContain('<FotoListaPorTag tag={r.tag} />');
   });
 });
 

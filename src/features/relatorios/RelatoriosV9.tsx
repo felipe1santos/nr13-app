@@ -27,6 +27,7 @@ import BuscaLista from '../../components/BuscaLista';
 import ListaVirtualizada from '../../components/ListaVirtualizada';
 import { linhaClicavel } from '../../components/linhaClicavel';
 import { Icone } from '../../components/Icone';
+import { FotoListaPorTag } from '../../components/FotoLista';
 import {
   ErroBuscaRelatorios,
   contarRelatorios,
@@ -1180,12 +1181,9 @@ export default function RelatoriosV9({ aoAbrir, aoEscolherEquipamento, aoContinu
                       documento que não está lá. Listar continua sem tocar
                       arquivo nenhum. */}
                   <span role="cell" className="rel-cel-icone">
-                    <span
-                      className={`rel-marca${r.pdfRef ? ' rel-marca-pdf' : ''}`}
-                      title={r.pdfRef ? 'Relatório finalizado (PDF arquivado)' : 'Relatório sem PDF arquivado (anterior ao arquivamento)'}
-                    >
-                      <Icone nome={r.pdfRef ? 'pdf' : 'filetext'} tam={r.pdfRef ? 17 : 15} />
-                    </span>
+                    {/* 16/12/2026 · pedido do dono: a FOTO do equipamento no lugar
+                        do ícone de PDF (sem foto, o ícone do tipo — FotoLista decide). */}
+                    <FotoListaPorTag tag={r.tag} />
                   </span>
                   <span role="cell" className="rel-cel-nome" title={r.nome ?? r.codigo ?? ''}>
                     <b className="rel-nome-forte">{ou(r.nome ?? r.codigo)}</b>
