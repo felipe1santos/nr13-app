@@ -27,6 +27,18 @@ interface VidaSalva {
 interface UltrassomBlob {
   medidas?: MedidasUS;
   espNomCasco?: string;
+  /** Data do ENSAIO (ISO `AAAA-MM-DD`, campo "Data do Ensaio" do formulário). */
+  dataUltrassom?: string;
+}
+
+/**
+ * 15/12/2026 · a data da medição é a do ENSAIO, não a de criação do container.
+ * Com `criadoEm`, duas inspeções cadastradas no mesmo dia (uma delas histórica)
+ * saíam com a mesma data e a taxa de corrosão ficava indefinida.
+ */
+export function dataDaMedicao(dataEnsaioIso: string | undefined, criadoEm: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((dataEnsaioIso ?? '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : criadoEm;
 }
 
 // Menor espessura válida (>0) da grade de medição de um container.
@@ -65,7 +77,7 @@ export default function VidaRemanescente({ tag, info }: { tag: string; info: Inf
     return listarContainers(tag)
       .map((c) => {
         const us = c.dados?.ultrassom as UltrassomBlob | undefined;
-        return { data: c.criadoEm, min: minGlobal(us?.medidas), espNom: us?.espNomCasco };
+        return { data: dataDaMedicao(us?.dataUltrassom, c.criadoEm), min: minGlobal(us?.medidas), espNom: us?.espNomCasco };
       })
       .filter((m) => m.min != null && parseDataBR(m.data) != null)
       .sort((a, b) => parseDataBR(b.data)!.getTime() - parseDataBR(a.data)!.getTime());

@@ -656,7 +656,7 @@ function memorialDoEquipamento(tag: string): { P?: number | string; D?: number |
  * que toda foto nova produz. As duas formas voltam daqui: a segunda o gerador
  * resolve antes de desenhar.
  */
-function fotoDeCapa(tag: string): { dataUrl: string | null; ref: RefFoto | null } {
+export function fotoDeCapa(tag: string): { dataUrl: string | null; ref: RefFoto | null } {
   const lista = ler<{ src?: string; ref?: RefFoto; isCapa?: boolean }[]>(`nr13_fotos_${tag}`);
   if (!Array.isArray(lista) || lista.length === 0) return { dataUrl: null, ref: null };
   const util = (f: { src?: string; ref?: RefFoto }) => !!f?.ref?.path || !!txt(f?.src);

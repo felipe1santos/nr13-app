@@ -115,7 +115,9 @@ export default function PressoesDocumentacao({
     const mult = fatorUnidade(unidade).mult;
     const paraMpaStr = (s: string): string | undefined => {
       const n = numero(s);
-      return n == null ? undefined : fmt(n / mult);
+      // 15/12/2026 · 8 casas no CANÔNICO: com 4, "8,0 kgf/cm²" virava 0,7845 MPa
+      // e voltava à tela como 7.9997. A exibição segue em até 4 casas (`fmt`).
+      return n == null ? undefined : String(Number((n / mult).toFixed(8)));
     };
     const novo: InfoEquipamento = {
       ...info,

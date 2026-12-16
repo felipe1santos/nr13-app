@@ -1,8 +1,10 @@
 import { perspectivaAprovadaParaDocumento } from '../../croqui3d/croqui3dIa';
 import { jsPDF } from 'jspdf';
+import { baixarFoto, blobParaDataUrl, type RefFoto } from '../../../services/fotos';
 import { registrarCarlito } from './carlito';
 import { Documento } from './documento';
 import {
+  folhaProntCapa,
   folhaProntCroqui,
   folhaProntDadosTecnicos,
   folhaProntIdentificacao,
@@ -53,14 +55,17 @@ export interface ResultadoProntuario {
  * relatório e não custa uma passagem a mais.
  */
 /**
- * As folhas, na ordem — quatro para caldeira e autoclave, cinco para vaso.
+ * As folhas, na ordem — capa + quatro para caldeira e autoclave, capa + cinco
+ * para vaso.
  *
- * Sem capa e sem sumário: o prontuário é documento de consulta, e duas folhas
- * para anunciar quatro é o oposto de compacto. A assinatura sai UMA vez, na
- * última folha.
+ * 15/12/2026 · CAPA a pedido do dono: o prontuário é entregue ao cliente e
+ * precisa abrir como documento (título, equipamento, foto, contratante,
+ * responsável). Sumário continua de fora — cinco seções não pedem índice. A
+ * assinatura sai UMA vez, na última folha.
  */
 function emitir(doc: Documento, m: ModeloProntuario): void {
   const temCroqui = m.tipoEquipamento === 'vaso';
+  folhaProntCapa(doc, m);
   folhaProntIdentificacao(doc, m);
   folhaProntDadosTecnicos(doc, m);
   folhaProntUltrassom(doc, m);
@@ -158,6 +163,24 @@ export async function gerarProntuarioVetorial(tag: string, fontes: FontesProntua
   // `fontes`: o contexto que a tela entrega (Fase 6.1) — nada é gravado em
   // chave viva para o gerador ler.
   const modelo = montarModeloProntuario(tag, fontes);
+
+  // 15/12/2026 · logo e foto de capa moram no COFRE desde 10/08/2026: sem este
+  // passo o cabeçalho sai sem logo e a capa sem foto quando o cache só tem a
+  // referência — o mesmo passo que o relatório já dá (`gerarRelatorio`).
+  const daRef = async (ref: RefFoto | null | undefined): Promise<string | null> => {
+    if (!ref?.path) return null;
+    try {
+      const blob = await baixarFoto(ref);
+      return blob ? await blobParaDataUrl(blob) : null;
+    } catch (e) {
+      console.error('Prontuário: imagem do cofre não resolveu', ref.path, e);
+      return null;
+    }
+  };
+  if (!modelo.empresa.logo && modelo.empresa.logoRef) {
+    modelo.empresa = { ...modelo.empresa, logo: await daRef(modelo.empresa.logoRef) };
+  }
+  if (!modelo.fotoCapa && modelo.fotoCapaRef) modelo.fotoCapa = await daRef(modelo.fotoCapaRef);
 
   // Croquis rasterizados uma única vez, antes das duas passagens.
   const cache = new Map<string, { png: string; proporcao: number }>();

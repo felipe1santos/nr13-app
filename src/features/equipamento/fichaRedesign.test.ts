@@ -182,7 +182,8 @@ describe('a lógica não mudou junto com o visual', () => {
 
   it('Pressões: gravação e conversão idênticas (MPa no storage)', () => {
     const s = fonte('src/features/equipamento/PressoesDocumentacao.tsx');
-    expect(s).toContain('return n == null ? undefined : fmt(n / mult);');
+    // 15/12/2026 · canônico com 8 casas (com 4, 8,0 kgf/cm² voltava 7.9997).
+    expect(s).toContain('return n == null ? undefined : String(Number((n / mult).toFixed(8)));');
     expect(s).toContain('pmtaAdotadaMpa: paraMpaStr(valores.pmta),');
     expect(s).toContain('pmoAdotadaMpa: paraMpaStr(valores.pmo),');
     expect(s).toContain('pthAdotadaMpa: paraMpaStr(valores.pth),');

@@ -98,7 +98,12 @@ interface Corpo {
   eixo: V3;
   centro: V3;
   raioRef: number;
-  tom: 'casco' | 'bocal' | 'suporte' | 'flange';
+  tom: 'casco' | 'bocal' | 'suporte' | 'flange' | 'valvula';
+  /**
+   * 15/12/2026 · detalhe desenhado logo DEPOIS do corpo (parafusos da flange,
+   * mostrador do manômetro). Recebe a câmera e a espessura de traço da folha.
+   */
+  detalhe?: (c: Camera, sw: number) => string;
 }
 
 const TONS = {
@@ -106,8 +111,65 @@ const TONS = {
   bocal: ['#6f767d', '#bfc5cb', '#eef1f4', '#c6cbd0', '#7b828a'],
   suporte: ['#5f666d', '#9aa1a8', '#c9ced3', '#a3a9af', '#666d74'],
   flange: ['#646b72', '#b3b9bf', '#e8ebee', '#b9bfc5', '#6c737a'],
+  // 15/12/2026 · válvula de segurança em latão, como na prancha de referência.
+  valvula: ['#7a5a1c', '#c9a043', '#f3dc8e', '#d1ab4e', '#86631f'],
 } as const;
-const CONTORNO = '#3d434a';
+// 15/12/2026 · contorno mais leve: o traço grosso e escuro dava aspecto de
+// desenho animado; a referência do dono é um render de produto.
+const CONTORNO = '#4b525a';
+
+/** Acessório que o serviço do bocal anuncia (só desenho — a geometria do bocal não muda). */
+export function acessorioDoBocal(servico: string | undefined): 'mostrador' | 'valvula' | null {
+  const s = (servico ?? '').toLowerCase();
+  if (/man[oô]metro|manovacu|pressostato|term[oô]metro|indicador de press/.test(s)) return 'mostrador';
+  if (/\bpsv\b|v[aá]lvula de (seguran|al[ií]vio)|seguran[cç]a|al[ií]vio/.test(s)) return 'valvula';
+  return null;
+}
+
+/** Dois vetores unitários perpendiculares ao eixo (base do plano de um anel). */
+function baseDoPlano(eixo: V3): [V3, V3] {
+  const n = unit(eixo);
+  const ref: V3 = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const u = unit(cross(n, ref));
+  return [u, cross(n, u)];
+}
+
+/** Parafusos na face visível de uma flange. */
+function parafusos(c: Camera, face: Anel, raioFuro: number, n: number, sw: number): string {
+  if (dot(unit(face.eixo), c.frente) <= 0.05) return '';
+  const [u, v] = baseDoPlano(face.eixo);
+  const out: string[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = (2 * Math.PI * (k + 0.5)) / n;
+    const centro = soma(face.centro, soma(esc3(u, Math.cos(a) * face.raio * 0.8), esc3(v, Math.sin(a) * face.raio * 0.8)));
+    const e = elipseDoAnel(c, { centro, eixo: face.eixo, raio: raioFuro });
+    out.push(svgElipse(e, `fill="#5b626a" stroke="#2f343a" stroke-width="${f(sw * 0.5)}"`));
+    out.push(svgElipse({ ...e, rx: e.rx * 0.45, ry: e.ry * 0.45, cx: e.cx - e.rx * 0.2, cy: e.cy - e.ry * 0.2 }, `fill="#c9ced3"`));
+  }
+  return out.join('');
+}
+
+/** Mostrador de manômetro na face visível: aro, escala, ponteiro. */
+function mostrador(c: Camera, face: Anel, sw: number): string {
+  if (dot(unit(face.eixo), c.frente) <= 0.05) return '';
+  const [u, v] = baseDoPlano(face.eixo);
+  const em = (r: number, a: number): V2 => projetar(c, soma(face.centro, soma(esc3(u, Math.cos(a) * r), esc3(v, Math.sin(a) * r))));
+  const e = elipseDoAnel(c, face);
+  const out: string[] = [];
+  out.push(svgElipse({ ...e, rx: e.rx * 0.86, ry: e.ry * 0.86 }, `fill="#fbfbf8" stroke="#2f343a" stroke-width="${f(sw * 0.6)}"`));
+  // Escala de 270°, de 225° a −45°, com 11 traços.
+  for (let k = 0; k <= 10; k++) {
+    const a = ((225 - k * 27) * Math.PI) / 180;
+    const [x1, y1] = em(face.raio * 0.7, a);
+    const [x2, y2] = em(face.raio * (k % 5 === 0 ? 0.56 : 0.63), a);
+    out.push(`<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#30353b" stroke-width="${f(sw * (k % 5 === 0 ? 0.7 : 0.4))}"/>`);
+  }
+  const [cx, cy] = em(0, 0);
+  const [px, py] = em(face.raio * 0.6, (100 * Math.PI) / 180);
+  out.push(`<line x1="${f(cx)}" y1="${f(cy)}" x2="${f(px)}" y2="${f(py)}" stroke="#c62828" stroke-width="${f(sw * 0.9)}" stroke-linecap="round"/>`);
+  out.push(svgElipse({ ...e, rx: e.rx * 0.08, ry: e.ry * 0.08 }, `fill="#30353b"`));
+  return out.join('');
+}
 
 /** Perfil r(z) da metade superior de um tampo, z ∈ [0, h] da tangência ao ápice. */
 function perfilTampo(tipo: ModeloVaso['tampo1']['tipo'], R: number, h: number): (z: number) => number {
@@ -248,10 +310,61 @@ function corposDoBocal(b: BocalModelo, m: ModeloVaso, g: Geometria, c: Camera): 
   }
   const meio = soma(base, esc3(dir, comp / 2));
   const prof = dot(dir, c.frente);
-  return [
+  const acessorio = acessorioDoBocal(b.servico);
+  const nFuros = rb < 30 ? 4 : rb < 80 ? 8 : 12;
+  const faceFlange = (ponta: number): Anel => ({ centro: soma(base, esc3(dir, ponta)), eixo: dir, raio: rb * 1.65 });
+  const corpos: Corpo[] = [
     { aneis: tubo, profundidade: prof, eixo: dir, centro: meio, raioRef: rb, tom: 'bocal' },
-    { aneis: flange, profundidade: prof + 1e-3, eixo: dir, centro: soma(base, esc3(dir, comp)), raioRef: rb * 1.65, tom: 'flange' },
+    {
+      aneis: flange,
+      profundidade: prof + 1e-3,
+      eixo: dir,
+      centro: soma(base, esc3(dir, comp)),
+      raioRef: rb * 1.65,
+      tom: 'flange',
+      // Sem acessório a flange fica à vista com os parafusos; com acessório os
+      // parafusos ficam no aro, por trás dele.
+      detalhe: acessorio ? undefined : (cam, sw) => parafusos(cam, faceFlange(comp), rb * 0.16, nFuros, sw),
+    },
   ];
+  if (acessorio === 'valvula') {
+    // Corpo da válvula + castelo: cilindros de latão em linha com o bocal.
+    const r1 = rb * 1.25;
+    const l1 = rb * 3;
+    const r2 = rb * 0.75;
+    const l2 = rb * 1.6;
+    const pilha = (t0: number, t1: number, r: number): Anel[] => {
+      const a: Anel[] = [];
+      for (let t = t0; t <= t1 + 1e-6; t += Math.max((t1 - t0) / 30, 0.5)) a.push({ centro: soma(base, esc3(dir, t)), eixo: dir, raio: r });
+      return a;
+    };
+    corpos.push({ aneis: pilha(comp, comp + l1, r1), profundidade: prof + 2e-3, eixo: dir, centro: soma(base, esc3(dir, comp + l1 / 2)), raioRef: r1, tom: 'valvula' });
+    corpos.push({
+      aneis: pilha(comp + l1, comp + l1 + l2, r2),
+      profundidade: prof + 3e-3,
+      eixo: dir,
+      centro: soma(base, esc3(dir, comp + l1 + l2 / 2)),
+      raioRef: r2,
+      tom: 'valvula',
+    });
+  } else if (acessorio === 'mostrador') {
+    // Caixa do manômetro: disco raso, de face para fora, bem maior que o bocal.
+    const rg = Math.max(rb * 2.4, 45);
+    const esp = rg * 0.35;
+    const t0 = comp + rb * 0.6;
+    const aneis: Anel[] = [];
+    for (let t = t0; t <= t0 + esp + 1e-6; t += esp / 12) aneis.push({ centro: soma(base, esc3(dir, t)), eixo: dir, raio: rg });
+    corpos.push({
+      aneis,
+      profundidade: prof + 2e-3,
+      eixo: dir,
+      centro: soma(base, esc3(dir, t0 + esp / 2)),
+      raioRef: rg,
+      tom: 'flange',
+      detalhe: (cam, sw) => mostrador(cam, { centro: soma(base, esc3(dir, t0 + esp)), eixo: dir, raio: rg }, sw),
+    });
+  }
+  return corpos;
 }
 
 function corposDoSuporte(m: ModeloVaso, g: Geometria, c: Camera): Corpo[] {
@@ -542,7 +655,7 @@ export function gerarPerspectivaControle(
         `</linearGradient>`,
     );
     // Contorno da união: todas com traço, depois todas só com preenchimento.
-    partes.push(`<g fill="none" stroke="${CONTORNO}" stroke-width="${f(sw * 2.6)}">${es.map((e) => svgElipse(e, '')).join('')}</g>`);
+    partes.push(`<g fill="none" stroke="${CONTORNO}" stroke-width="${f(sw * 1.8)}">${es.map((e) => svgElipse(e, '')).join('')}</g>`);
     // O preenchimento leva um traço da PRÓPRIA cor, mais fino que o contorno:
     // cobre o contorno dos anéis internos e deixa só a borda da união.
     partes.push(
@@ -564,6 +677,7 @@ export function gerarPerspectivaControle(
         svgElipse(elipseDoAnel(cam, { ...ponta, raio: ponta.raio / 1.65 }), `fill="#4a5057" fill-opacity="0.55" stroke="${CONTORNO}" stroke-width="${f(sw * 0.8)}"`),
       );
     }
+    if (cp.detalhe) partes.push(cp.detalhe(cam, sw));
   });
 
   const svg =

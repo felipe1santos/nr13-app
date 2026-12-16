@@ -41,6 +41,7 @@ import {
 import ModalNovaInspecao from '../features/relatorios/ModalNovaInspecao';
 import ModalSelecionarContainer from '../features/relatorios/ModalSelecionarContainer';
 import { carregarContainer } from '../features/inspecoes/inspecaoService';
+import { resumirContainer } from '../features/inspecoes/resumoContainer';
 import { impedimentoRelatorioImagens } from '../features/relatorios/relatorioImagensNoRelatorio';
 import {
   expandirFolhasFoto,
@@ -837,7 +838,15 @@ function RelatoriosLegado() {
     );
     let novaMeta = metaPadrao(pendente.tipo);
     novaMeta.documentos = comTermo; // SUMARIO/INSPECOES leem isto pra montar TOC e ensaios
-    if (containerId) novaMeta.containerOrigemId = containerId;
+    if (containerId) {
+      novaMeta.containerOrigemId = containerId;
+      // 15/12/2026 · a EXECUÇÃO é a data da inspeção escolhida (a que o
+      // assistente mostra no cartão), não a de hoje: o relatório de uma
+      // inspeção feita semanas antes saía com a data da geração.
+      const cont = carregarContainer(tagAtual, containerId);
+      const dataCampo = cont ? resumirContainer(cont).data : null;
+      if (dataCampo && /^\d{2}\/\d{2}\/\d{4}$/.test(dataCampo)) novaMeta.execucaoInspecao = dataCampo;
+    }
     // 23/11/2026 · caldeira: a próxima inspeção já nasce SUGERIDA pelo prazo
     // máximo da NR-13 (13.4.4.4) — antes a folha 1.3 saía com o prazo em branco.
     // É só o preenchimento inicial; o PLH muda nas Configurações.

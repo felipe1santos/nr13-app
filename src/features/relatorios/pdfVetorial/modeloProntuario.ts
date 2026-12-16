@@ -3,7 +3,8 @@ import { visiveis } from '../../../services/colecoes';
 import { linhasMemorial } from '../relatoriosService';
 import { obterAssinantes, type AssinantesProntuario } from '../../prontuarios/prontuarioService';
 import type { ProntuarioDados } from '../../prontuarios/tipos';
-import { numeroBr, numeroDoStorage, pontosUltrassom, textoOu, type FotoModelo } from './modelo';
+import { fotoDeCapa, numeroBr, numeroDoStorage, pontosUltrassom, textoOu, type FotoModelo } from './modelo';
+import type { RefFoto } from '../../../services/fotos';
 import { FATORES_CONVERSAO, formatarValor, unidadeValida } from '../../../calc/unidades';
 import { espessuraDoProntuarioSalvo, type EspessuraProntuario } from '../../prontuarios/espessuraProntuario';
 import { rotuloClasseFluido, rotuloTipoEquipamento } from './rotulos';
@@ -143,7 +144,12 @@ export interface ModeloProntuario {
   revisao: string | null;
   dataRevisao: string | null;
 
-  empresa: { razao: string; endereco: string; contato: string; logo: string | null };
+  /**
+   * 15/12/2026 · a logo é a VIVA de "Meus dados" (prontuário em rascunho não é
+   * documento emitido; emitido é arquivo). `logoRef` = a mesma logo no cofre,
+   * resolvida pelo gerador quando o cache não tem a dataURL.
+   */
+  empresa: { razao: string; endereco: string; contato: string; logo: string | null; logoRef?: RefFoto | null };
   cliente: { razao: string | null; cnpj: string | null; endereco: string | null };
 
   identificacao: Record<string, string | null>;
@@ -178,6 +184,8 @@ export interface ModeloProntuario {
   /** A capa: quem assina e a foto do equipamento. */
   responsavel: { nome: string | null; registro: string | null };
   fotoCapa: string | null;
+  /** 15/12/2026 · a foto de capa no cofre (o formato que a ficha grava), resolvida pelo gerador. */
+  fotoCapaRef?: RefFoto | null;
   componentes: ComponenteProntuario[];
   memorial: string[];
 
@@ -435,7 +443,11 @@ export function montarModeloProntuario(tag: string, fontes: FontesProntuario = {
       contato: [dados.minhaEmpresaTelefone ?? empresa.telefone, empresa.email]
         .filter((p) => p && String(p).trim() !== '')
         .join(' – '),
-      logo: txt(dados.logo ?? empresa.logo),
+      // 15/12/2026 · a VIVA primeiro. `dados.logo` é a cópia que o formulário
+      // congelou no 1º rascunho — com "o valor salvo vence", trocar a logo em
+      // Meus dados nunca chegava ao prontuário. Fica só como recuo.
+      logo: txt(empresa.logo) ?? txt(dados.logo),
+      logoRef: (empresa.logoRef as RefFoto | undefined)?.path ? (empresa.logoRef as RefFoto) : null,
     },
     cliente: {
       razao: txt(dados.empresaRazaoSocial ?? emps.razaoSocial ?? emps.nomeFantasia),
@@ -498,7 +510,11 @@ export function montarModeloProntuario(tag: string, fontes: FontesProntuario = {
     // A capa do prontuário traz o responsável e a foto do equipamento, como a
     // do relatório. O responsável é o engenheiro que ASSINA este prontuário.
     responsavel: responsavelDe(escolhaAssinantes),
-    fotoCapa: txt(fotos.capa) ?? txt(fotos.fotos?.[0]?.base64),
+    // 15/12/2026 · `nr13_fotos_<TAG>` é uma LISTA `{src, ref, isCapa}` — o objeto
+    // `{capa, fotos[].base64}` lido antes nenhuma tela grava, e a foto nunca
+    // chegava ao prontuário. Mesma leitura do relatório.
+    fotoCapa: fotoDeCapa(tag).dataUrl ?? (Array.isArray(fotos) ? null : (txt(fotos.capa) ?? txt(fotos.fotos?.[0]?.base64))),
+    fotoCapaRef: fotoDeCapa(tag).ref,
     componentes: (calc.componentes ?? []).map((c) => ({
       nome: textoOu(txt(c.nome), 'Componente'),
       pmta: txt(c.pmtaMpa),

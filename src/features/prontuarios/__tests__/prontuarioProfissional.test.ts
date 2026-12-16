@@ -64,14 +64,23 @@ describe('modelo próprio: compacto, com UMA assinatura no fim', () => {
   const gerador = readFileSync('src/features/relatorios/pdfVetorial/gerarProntuario.ts', 'utf8');
   const primitivas = readFileSync('src/features/relatorios/pdfVetorial/primitivas.ts', 'utf8');
 
-  it('quatro ou cinco folhas — sem capa e sem sumário', () => {
-    // Capa e sumário custavam duas folhas para anunciar quatro. O prontuário é
-    // documento de consulta, não de leitura corrida.
-    expect(folhas).not.toContain('folhaProntCapa');
+  it('capa + quatro ou cinco folhas — sem sumário', () => {
+    // 15/12/2026 · o dono pediu CAPA (o prontuário é entregue ao cliente).
+    // Sumário segue de fora: cinco seções não pedem índice.
+    expect(folhas).toContain('export function folhaProntCapa');
     expect(folhas).not.toContain('folhaProntSumario');
     expect(gerador).not.toContain('folhaProntSumario');
     const chamadas = (gerador.match(/folhaPront[A-Za-z]+\(doc, m/g) ?? []).length;
-    expect(chamadas).toBe(5); // identificação, dados, ultrassom, croqui, memorial
+    expect(chamadas).toBe(6); // capa, identificação, dados, ultrassom, croqui, memorial
+    expect(gerador.indexOf('folhaProntCapa(doc, m)')).toBeLessThan(gerador.indexOf('folhaProntIdentificacao(doc, m)'));
+  });
+
+  it('logo é a VIVA de Meus dados e foto/logo do cofre são resolvidas', () => {
+    const modelo = readFileSync('src/features/relatorios/pdfVetorial/modeloProntuario.ts', 'utf8');
+    expect(modelo).toContain('logo: txt(empresa.logo) ?? txt(dados.logo)');
+    expect(modelo).toContain('fotoDeCapa(tag)');
+    expect(gerador).toContain('modelo.empresa.logoRef');
+    expect(gerador).toContain('modelo.fotoCapaRef');
   });
 
   it('a assinatura sai UMA vez, na última folha', () => {

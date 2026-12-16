@@ -102,6 +102,93 @@ function responsabilidadeTecnica(doc: Documento, m: ModeloProntuario): void {
   });
 }
 
+// ── CAPA (15/12/2026) ───────────────────────────────────────────────────────
+/**
+ * A capa do prontuário — pedido do dono: o documento é entregue ao cliente e
+ * abre como documento. Mesmo desenho da capa do relatório (título, tabela,
+ * imagem elástica, bloco inferior), com os dados do PRONTUÁRIO. A imagem é a
+ * foto de capa da ficha; sem foto, a perspectiva 3D do croqui (vaso); sem
+ * nenhuma das duas, a área não é desenhada — nada de imagem inventada.
+ */
+export function folhaProntCapa(doc: Documento, m: ModeloProntuario): void {
+  doc.tituloFolha = 'Capa';
+  doc.novaFolha();
+  doc.y += 4;
+  doc.texto('Prontuário do Equipamento', {
+    tamanho: FONTE.tituloDoc,
+    negrito: true,
+    alinhamento: 'center',
+  });
+  doc.texto(`${textoOu(m.identificacao['TIPO DE EQUIPAMENTO'], 'Equipamento')} — NR-13`, {
+    tamanho: FONTE.subtituloDoc,
+    negrito: true,
+    alinhamento: 'center',
+  });
+  doc.texto(`(${NR13_REFERENCIA})`, { tamanho: FONTE.nota, italico: true, cor: COR.nota, alinhamento: 'center', espacoAntes: 0.8 });
+  doc.y += 3;
+
+  doc.tabela({
+    colunas: [0.22, 0.36, 0.16, 0.26],
+    linhas: [
+      [
+        { texto: 'EQUIPAMENTO', rotulo: true },
+        { texto: textoOu(m.identificacao['TIPO DE EQUIPAMENTO']), valor: true },
+        { texto: 'T.A.G.', rotulo: true },
+        { texto: textoOu(m.tag), valor: true },
+      ],
+      [
+        { texto: 'FABRICANTE', rotulo: true },
+        { texto: textoOu(m.identificacao.FABRICANTE), valor: true },
+        { texto: 'Nº DE SÉRIE', rotulo: true },
+        { texto: textoOu(m.identificacao['Nº DE SÉRIE']), valor: true },
+      ],
+      [
+        { texto: 'CLASSE DO FLUIDO', rotulo: true },
+        { texto: textoOu(m.categoria.classeFluido), valor: true },
+        { texto: 'CATEGORIA', rotulo: true },
+        { texto: textoOu(m.categoria.categoria), valor: true },
+      ],
+    ],
+  });
+
+  // Imagem elástica: ocupa o que sobra entre as duas tabelas.
+  const cache = (doc as unknown as { __croquis?: Map<string, { png: string; proporcao: number }> }).__croquis;
+  const persp = m.croqui.perspectiva ? cache?.get(m.croqui.perspectiva) : undefined;
+  const imagem = m.fotoCapa ? { png: m.fotoCapa, proporcao: undefined as number | undefined } : persp ? { png: persp.png, proporcao: persp.proporcao } : null;
+  const linhasInferiores = 6;
+  const alturaInferior = linhasInferiores * 5.6 + 4;
+  if (imagem) {
+    const altura = Math.max(50, Math.min(170, LIMITE_CORPO - doc.y - alturaInferior - 10));
+    doc.y += 4;
+    try {
+      imagemEncaixada(doc.pdf, imagem.png, { x: CAIXA.x, y: doc.y, largura: CAIXA.largura, altura }, { alinhamento: 'center', proporcao: imagem.proporcao });
+    } catch {
+      // Imagem ilegível não derruba a capa.
+    }
+    doc.y += altura + 4;
+  } else {
+    doc.y = Math.max(doc.y + 6, LIMITE_CORPO - alturaInferior - 2);
+  }
+
+  doc.tabela({
+    colunas: [0.28, 0.72],
+    linhas: [
+      [{ texto: 'Nº DO PRONTUÁRIO', rotulo: true }, { texto: textoOu(m.numero), valor: true }],
+      [{ texto: 'DATA DE EMISSÃO', rotulo: true }, { texto: textoOu(m.emissao), valor: true }],
+      [
+        { texto: 'PROPRIETÁRIO', rotulo: true },
+        { texto: [textoOu(m.cliente.razao), m.cliente.cnpj ? `CNPJ: ${m.cliente.cnpj}` : null].filter(Boolean).join('   •   '), valor: true },
+      ],
+      [{ texto: 'ENDEREÇO', rotulo: true }, { texto: textoOu(m.cliente.endereco), valor: true }],
+      [
+        { texto: 'RESPONSÁVEL TÉCNICO', rotulo: true },
+        { texto: [textoOu(m.responsavel.nome), m.responsavel.registro ? `CREA: ${m.responsavel.registro}` : null].filter(Boolean).join('   •   '), valor: true },
+      ],
+      [{ texto: 'ELABORADO POR', rotulo: true }, { texto: textoOu(m.empresa.razao || null), valor: true }],
+    ],
+  });
+}
+
 // ── 1. IDENTIFICAÇÃO ────────────────────────────────────────────────────────
 export function folhaProntIdentificacao(doc: Documento, m: ModeloProntuario): void {
   doc.tituloFolha = 'Identificação';
@@ -135,14 +222,8 @@ export function folhaProntIdentificacao(doc: Documento, m: ModeloProntuario): vo
     ['DATA DA REVISÃO', m.dataRevisao],
   ]);
 
-  // A foto do equipamento fecha a folha, ocupando o que sobra: é a
-  // identificação visual, e aqui ela não disputa espaço com nada.
-  if (m.fotoCapa) {
-    const altura = Math.max(50, Math.min(120, LIMITE_CORPO - doc.y - 10));
-    doc.faixa('REGISTRO FOTOGRÁFICO DO EQUIPAMENTO');
-    foto(doc.pdf, m.fotoCapa, { x: CAIXA.x, y: doc.y, largura: CAIXA.largura, altura });
-    doc.y += altura;
-  }
+  // 15/12/2026 · a foto do equipamento mora na CAPA (`folhaProntCapa`).
+
 }
 
 // ── 2. DADOS TÉCNICOS ───────────────────────────────────────────────────────
