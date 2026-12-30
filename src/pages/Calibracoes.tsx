@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { useFocoPreso } from '../components/useFocoPreso';
 import { paramsSomenteLeitura, travarIframeSomenteLeitura } from '../features/documentos/somenteLeituraDoc';
@@ -860,32 +861,24 @@ export default function Calibracoes() {
       {vendo && calAtual && (
         // Fundo NÃO fecha: o rascunho tem campo (responsável) e ação (emitir).
         // Fecha pelo X e pelo Esc (useFocoPreso).
-        <div className="fj-modal-overlay calv-fundo">
           <CaixaCalibracao aoFechar={() => setVendo(false)}>
-          <div className="bloco-dados calv-topo">
-            <button type="button" className="calv-fechar" onClick={() => setVendo(false)} aria-label="Fechar">
-              <Icone nome="x" tam={16} />
-            </button>
-            <div className="calv-sub">
-              <strong>{tag}</strong>
-              <span className="breadcrumb-chevron">›</span>
-              <span>{calAtual.nome}</span>
-            </div>
-            <div className="meta-card-header">
-              <h3 id="calv-tit">
-                {ehTerceiro(calAtual) ? 'Certificado do laboratório' : 'Certificado de Calibração'} —{' '}
-                {definicaoDe(calAtual.tipo).rotulo}
-                <span className={`cal-status-cert ${ehTerceiro(calAtual) ? 'externo' : ehEmitido(calAtual) ? 'emitido' : ehInterna(calAtual) && calAtual.status === 'rascunho' ? 'rascunho' : 'legado'}`}>
-                  {ehTerceiro(calAtual)
-                    ? 'Laboratório externo'
-                    : ehEmitido(calAtual)
-                      ? 'Emitido'
-                      : ehInterna(calAtual) && calAtual.status === 'rascunho'
-                        ? 'Rascunho'
-                        : rotuloOrigem(calAtual)}
-                </span>
-              </h3>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <TopoCertificado
+            tag={tag}
+            nome={calAtual.nome}
+            titulo={`${ehTerceiro(calAtual) ? 'Certificado do laboratório' : 'Certificado'} · ${definicaoDe(calAtual.tipo).rotulo}`}
+            selo={
+              <span className={`cal-status-cert ${ehTerceiro(calAtual) ? 'externo' : ehEmitido(calAtual) ? 'emitido' : ehInterna(calAtual) && calAtual.status === 'rascunho' ? 'rascunho' : 'legado'}`}>
+                {ehTerceiro(calAtual)
+                  ? 'Laboratório externo'
+                  : ehEmitido(calAtual)
+                    ? 'Emitido'
+                    : ehInterna(calAtual) && calAtual.status === 'rascunho'
+                      ? 'Rascunho'
+                      : rotuloOrigem(calAtual)}
+              </span>
+            }
+            aoFechar={() => setVendo(false)}
+          >
                 <button
                   type="button"
                   className="btn-secundario"
@@ -898,12 +891,12 @@ export default function Calibracoes() {
                 </button>
                 {artefatoAtual ? (
                   <>
-                    <button type="button" className="btn-secundario" onClick={() => void baixarPdfCalibracao(calAtual)}>
+                    <button type="button" className="btn-secundario cheio" onClick={() => void baixarPdfCalibracao(calAtual)}>
                       <Icone nome="download" tam={13} /> Baixar PDF
                     </button>
                     <button
                       type="button"
-                      className={`btn-secundario${documentosBloqueados() ? ' btn-bloqueado' : ''}`}
+                      className={`btn-secundario verde${documentosBloqueados() ? ' btn-bloqueado' : ''}`}
                       onClick={() => void imprimirPdfArquivado(artefatoAtual)}
                     >
                       Imprimir
@@ -912,7 +905,7 @@ export default function Calibracoes() {
                 ) : (
                   <button
                     type="button"
-                    className={`btn-secundario${documentosBloqueados() ? ' btn-bloqueado' : ''}`}
+                    className={`btn-secundario verde${documentosBloqueados() ? ' btn-bloqueado' : ''}`}
                     onClick={() =>
                       void (ehRascunhoInterno(calAtual)
                         ? imprimirPreviaCertificado(calAtual)
@@ -923,8 +916,12 @@ export default function Calibracoes() {
                   </button>
                 )}
                 {ehInterna(calAtual) && calAtual.status !== 'rascunho' && (
-                  <button type="button" className="btn-secundario" onClick={() => abrirRevisao(calAtual)}>
-                    <Icone nome="pencil" tam={13} /> {ehEmitido(calAtual) ? 'Corrigir (nova revisão)' : 'Criar revisão para emitir'}
+                  <button type="button" className="btn-secundario ambar" title={ehEmitido(calAtual) ? 'Corrigir: cria uma nova revisão deste certificado' : 'Criar revisão para emitir'} onClick={() => {
+                    // A revisão abre em outra janela: o certificado sai da frente.
+                    setVendo(false);
+                    abrirRevisao(calAtual);
+                  }}>
+                    <Icone nome="pencil" tam={13} /> {ehEmitido(calAtual) ? 'Corrigir' : 'Criar revisão'}
                   </button>
                 )}
                 {/* Só RASCUNHO se exclui. Concluída (oficial) não se edita nem se
@@ -944,9 +941,7 @@ export default function Calibracoes() {
                     Excluir
                   </button>
                 )}
-              </div>
-            </div>
-          </div>
+          </TopoCertificado>
 
           <div className="calv-corpo">
           {/* Fase 2 (C.3) · RASCUNHO → revisão → EMITIR. */}
@@ -1000,17 +995,17 @@ export default function Calibracoes() {
               )}
             </div>
           )}
-          {ehEmitido(calAtual) && ehInterna(calAtual) && calAtual.emissao && (
-            <p className="cal-emissao-selo">
-              Emitido em {new Date(calAtual.emissao.emitidoEm).toLocaleString('pt-BR')} · SHA-256{' '}
-              <code>{calAtual.emissao.sha256.slice(0, 16)}…</code>
-              {calAtual.emissao.pendente ? ' · arquivo aguardando conexão para subir' : ''}
-            </p>
-          )}
-
           {artefatoAtual ? (
             <div className="cal-preview-arquivo">
-              <VisualizadorPdf artefato={artefatoAtual} nomeArquivo={nomeArquivoCalibracao(calAtual)} />
+              <VisualizadorPdf
+                artefato={artefatoAtual}
+                nomeArquivo={nomeArquivoCalibracao(calAtual)}
+                selo={
+                  ehEmitido(calAtual) && ehInterna(calAtual) && calAtual.emissao
+                    ? `Emitido em ${new Date(calAtual.emissao.emitidoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · SHA-256 ${calAtual.emissao.sha256.slice(0, 16)}…${calAtual.emissao.pendente ? ' · aguardando conexão para subir' : ''}`
+                    : undefined
+                }
+              />
             </div>
           ) : ehRascunhoInterno(calAtual) ? (
             <div className="cal-preview-arquivo">
@@ -1047,42 +1042,33 @@ export default function Calibracoes() {
           )}
           </div>
           </CaixaCalibracao>
-        </div>
       )}
 
       {/* ── DADOS PREENCHIDOS EM MODAL (aberto pelo lote) ── */}
       {dadosModal && (
-        <div className="fj-modal-overlay calv-fundo">
           <CaixaCalibracao aoFechar={() => setDadosModal(null)}>
-            <div className="bloco-dados calv-topo">
-              <button type="button" className="calv-fechar" onClick={() => setDadosModal(null)} aria-label="Fechar">
-                <Icone nome="x" tam={16} />
+            <TopoCertificado
+              tag={tag}
+              nome={dadosModal.nome}
+              titulo={`Dados preenchidos · ${definicaoDe(dadosModal.tipo).rotulo}`}
+              aoFechar={() => setDadosModal(null)}
+            >
+              <button
+                type="button"
+                className="btn-secundario"
+                onClick={() => {
+                  const cal = dadosModal;
+                  setDadosModal(null);
+                  abrirVisualizador(cal);
+                }}
+              >
+                <Icone nome="eye" tam={14} /> Ver certificado
               </button>
-              <div className="calv-sub">
-                <strong>{tag}</strong>
-                <span className="breadcrumb-chevron">›</span>
-                <span>{dadosModal.nome}</span>
-              </div>
-              <div className="meta-card-header">
-                <h3 id="calv-tit">Calibração — {definicaoDe(dadosModal.tipo).rotulo} (dados preenchidos)</h3>
-                <button
-                  type="button"
-                  className="btn-secundario"
-                  onClick={() => {
-                    const cal = dadosModal;
-                    setDadosModal(null);
-                    abrirVisualizador(cal);
-                  }}
-                >
-                  <Icone nome="eye" tam={14} /> Ver certificado
-                </button>
-              </div>
-            </div>
+            </TopoCertificado>
             <div className="calv-corpo calv-corpo-branco">
               <VisualizadorCalibracao dados={dadosModal} />
             </div>
           </CaixaCalibracao>
-        </div>
       )}
 
       {/* ── VER PREENCHIDO (dados salvos, sem campos de edição) ── */}
@@ -1221,9 +1207,47 @@ export default function Calibracoes() {
 function CaixaCalibracao({ aoFechar, children }: { aoFechar: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useFocoPreso(ref, aoFechar);
+  // PORTAL no <body> (30/12/2026): dentro da página a janela ficava ABAIXO da barra do topo do
+  // sistema, que escondia o título, as ações e o ×. Mesmo padrão do assistente de relatório.
+  return createPortal(
+    <div className="fj-modal-overlay calv-fundo">
+      <div ref={ref} className="calv" role="dialog" aria-modal="true" aria-labelledby="calv-tit" tabIndex={-1}>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** O topo das duas janelas (certificado e dados): uma linha — o que é, de quem é, ações e fechar. */
+function TopoCertificado({
+  tag,
+  nome,
+  titulo,
+  selo,
+  aoFechar,
+  children,
+}: {
+  tag: string;
+  nome: string;
+  titulo: string;
+  selo?: React.ReactNode;
+  aoFechar: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <div ref={ref} className="calv" role="dialog" aria-modal="true" aria-labelledby="calv-tit" tabIndex={-1}>
-      {children}
-    </div>
+    <header className="calv-topo">
+      <div className="calv-id">
+        <h3 id="calv-tit">{titulo}</h3>
+        {selo}
+        <span className="calv-sub" title={`${tag} › ${nome}`}>
+          <strong>{tag}</strong> › {nome}
+        </span>
+      </div>
+      <div className="calv-acoes">{children}</div>
+      <button type="button" className="calv-fechar" onClick={aoFechar} aria-label="Fechar">
+        <Icone nome="x" tam={16} />
+      </button>
+    </header>
   );
 }

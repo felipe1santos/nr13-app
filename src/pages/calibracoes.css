@@ -1154,7 +1154,7 @@
    O "olho" de Calibrações realizadas abre o certificado no centro da tela, sem
    sair da lista. Topo compacto e fixo (título, situação, ações, fechar); o
    documento ocupa o resto da altura e só ele rola. */
-.calv-fundo { align-items: center; justify-content: center; padding: 16px; }
+.calv-fundo { align-items: center; justify-content: center; padding: 16px; z-index: 1100; /* acima da página e da barra do topo; abaixo do ModalAviso (1200) */ }
 .calv {
   position: relative;
   width: min(1040px, calc(100vw - 32px));
@@ -1169,39 +1169,51 @@
   animation: calv-entra 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes calv-entra { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
-.calv .calv-topo {
+.calv-topo {
   flex: none;
-  margin: 0 !important;
-  padding: 14px 56px 12px 20px !important;
-  border: 0 !important;
-  border-bottom: 1px solid #EDEDED !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid #EDEDED;
 }
-.calv-sub { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font: var(--t-caption); color: #6B6B6B; }
+.calv-id { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.calv-id h3 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; padding: 0; border: 0; font: 600 16px/22px var(--font); color: #1A1A1A; }
+.calv-id .cal-status-cert { flex: none; margin: 0; }
+.calv-sub { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-caption); color: #6B6B6B; }
 .calv-sub strong { color: #1A1A1A; font-weight: 600; }
-.calv .meta-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0; }
-.calv .meta-card-header h3 { margin: 0; font: 600 17px/24px var(--font); color: #1A1A1A; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.calv .meta-card-header .btn-secundario,
-.calv .meta-card-header .btn-remover {
-  height: 34px;
-  padding: 0 12px;
+.calv-acoes { flex: none; display: flex; align-items: center; gap: 6px; }
+.calv-acoes .btn-secundario,
+.calv-acoes .btn-remover {
+  height: 32px;
+  min-height: 0;
+  padding: 0 11px;
   border: 0;
   border-radius: 6px;
-  background: #E9E9E9;
-  color: #1A1A1A;
+  background: var(--destaque-bg, #E7EFF8);
+  color: var(--destaque);
   font: 600 13px/1 var(--font);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  white-space: nowrap;
   transition: background-color .15s, color .15s;
 }
-.calv .meta-card-header .btn-secundario:hover { background: var(--destaque); color: #fff; }
-.calv .meta-card-header .btn-remover:hover { background: var(--vermelho-padrao, #DC2626); color: #fff; }
+/* Cor pela função: baixar é a ação principal; ver = azul, imprimir = verde, corrigir = âmbar, excluir = vermelho. */
+.calv-acoes .btn-secundario.cheio { background: var(--destaque); color: #fff; }
+.calv-acoes .btn-secundario.verde { background: #DDF1EE; color: #0B5C55; }
+.calv-acoes .btn-secundario.ambar { background: #FFEBCC; color: #7A4300; }
+.calv-acoes .btn-remover { background: #FDE4E4; color: #A31B1B; }
+.calv-acoes .btn-secundario:hover { background: var(--destaque); color: #fff; }
+.calv-acoes .btn-secundario.cheio:hover { background: #083B75; }
+.calv-acoes .btn-secundario.verde:hover { background: var(--verde-padrao, #0F766E); color: #fff; }
+.calv-acoes .btn-secundario.ambar:hover { background: #9A5400; color: #fff; }
+.calv-acoes .btn-remover:hover { background: var(--vermelho-padrao, #DC2626); color: #fff; }
+.calv-acoes button:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
 .calv-fechar {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+  flex: none;
   width: 36px;
   height: 36px;
   display: grid;
@@ -1211,7 +1223,6 @@
   background: transparent;
   color: #6B6B6B;
   cursor: pointer;
-  z-index: 2;
   transition: background-color .15s, color .15s;
 }
 .calv-fechar:hover { background: #F4F4F5; color: #1A1A1A; }
@@ -1219,14 +1230,38 @@
 .calv-corpo { flex: 1; min-height: 0; overflow: auto; padding: 12px 20px 20px; background: #F4F5F7; }
 .calv-corpo > .bloco-dados,
 .calv-corpo > .cal-emissao-selo { margin: 0 0 12px; }
-.calv-corpo .cal-preview-arquivo { height: 100%; min-height: 0; }
-.calv-corpo .cal-preview-arquivo:only-child,
-.calv-corpo .cal-emissao-selo + .cal-preview-arquivo { height: calc(100% - 4px); }
+/* O documento ocupa o que sobra e SÓ ele rola: a altura fixa do visualizador (100dvh − 190px) criava
+   uma segunda rolagem por fora, que levava a barra de páginas e zoom embora. */
+.calv-corpo:has(> .cal-preview-arquivo) { display: flex; flex-direction: column; padding: 3px 12px 10px; }
+.calv-corpo > .cal-preview-arquivo { flex: 1 0 200px; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+.calv-corpo > .cal-emissao { flex: none; }
+.calv .cal-preview-arquivo > *, .calv .cal-preview-arquivo .vpdf { flex: 1 1 auto; min-height: 0; }
+.calv .vpdf-corpo, .calv .vpdf-iframe { flex: 1 1 0; height: auto; min-height: 0; }
+/* Barra de páginas/zoom rente: 28px no computador; no celular, 32px (abaixo). */
+.calv .vpdf { gap: 3px; }
+.calv .vpdf-barra { flex: none; flex-wrap: nowrap; min-height: 0; padding: 0; }
+.calv .vpdf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 28px; min-height: 0; }
+.calv .vpdf-contador { flex: none; }
+.calv .vpdf-selo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .calv-corpo .cal-preview { display: flex; justify-content: center; }
 @media (max-width: 640px) {
   .calv-fundo { padding: 0; }
   .calv { width: 100vw; height: 100dvh; border-radius: 0; }
-  .calv .calv-topo { padding: 12px 52px 10px 12px !important; }
   .calv-corpo { padding: 8px; }
+  .calv-corpo:has(> .cal-preview-arquivo) { padding: 4px 6px 6px; }
+}
+/* Sem largura para uma linha: identificação e × em cima, ações embaixo dividindo a largura. */
+@media (max-width: 720px) {
+  .calv-topo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 4px 6px 8px 12px; }
+  .calv-id { flex-wrap: wrap; gap: 0 8px; }
+  .calv-sub { flex: 1 1 100%; }
+  .calv-fechar { grid-column: 2; grid-row: 1; width: 40px; height: 40px; }
+  .calv-acoes { grid-column: 1 / -1; padding-right: 6px; flex-wrap: wrap; }
+  .calv-acoes .btn-secundario, .calv-acoes .btn-remover { height: 32px; padding: 0 7px; font-size: 12px; gap: 4px; }
+  .calv-acoes { gap: 4px; }
+  .calv .vpdf-btn { height: 32px; min-width: 34px; padding: 0 8px; }
+  .calv .vpdf-rotulo { display: none; }
+  .calv .vpdf-ic { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) { .calv { animation: none; } }
+@media (max-width: 350px) { .calv-acoes .icone, .calv-acoes svg { display: none; } }

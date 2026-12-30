@@ -28,6 +28,8 @@ import { contarRelatorios } from '../services/buscaRelatorios';
 import type { MinhaEmpresaDados } from '../features/cadastros/tipos';
 
 const CHAVE_MIN = 'nr13_guia_min';
+/** Card "Tudo pronto!" recolhido: separado de CHAVE_MIN, que é do guia ainda incompleto. */
+const CHAVE_PRONTO_MIN = 'nr13_guia_pronto_min';
 const CHAVE_FECHADO = 'nr13_guia_fechado';
 const CHAVE_SERVIDOR = 'nr13_guia_servidor';
 
@@ -95,6 +97,7 @@ export default function GuiaComecePorAqui({ nEquip }: { nEquip: number }) {
   const navigate = useNavigate();
   const [fechado, setFechado] = useState(() => lerPref(CHAVE_FECHADO) === '1');
   const [min, setMin] = useState(() => lerPref(CHAVE_MIN) === '1');
+  const [prontoMin, setProntoMin] = useState(() => lerPref(CHAVE_PRONTO_MIN) === '1');
   const [locais, setLocais] = useState(() => feitosLocais(nEquip));
   const [servidor, setServidor] = useState<FeitosServidor>(lerServidorSessao);
   const consultando = useRef(false);
@@ -147,8 +150,26 @@ export default function GuiaComecePorAqui({ nEquip }: { nEquip: number }) {
 
   if (pct === 100) {
     return (
-      <aside className="guia pronto" aria-label="Primeiros passos concluídos">
-        <div className="g-pronto">
+      <aside className={`guia pronto${prontoMin ? ' min' : ''}`} aria-label="Primeiros passos concluídos">
+        {/* Recolher só existe aqui: com passo pendente este bloco nem é montado. */}
+        <button
+          type="button"
+          className="g-aba"
+          aria-expanded={!prontoMin}
+          aria-controls="guia-pronto"
+          title={prontoMin ? 'Mostrar' : 'Recolher'}
+          onClick={() => {
+            gravarPref(CHAVE_PRONTO_MIN, prontoMin ? '0' : '1');
+            setProntoMin(!prontoMin);
+          }}
+        >
+          <Icone nome="checkcircle" tam={15} />
+          <span>{prontoMin ? 'Tudo pronto' : 'Recolher'}</span>
+          <span className="g-chev" aria-hidden>
+            <Icone nome="chevdown" tam={16} />
+          </span>
+        </button>
+        <div className="g-pronto" id="guia-pronto" hidden={prontoMin}>
           <img className="g-ilus" src="/ilustracoes/ilus-A3-conquista-roseta.webp" alt="" width={132} loading="lazy" decoding="async" />
           <b>Tudo pronto!</b>
           <span>Seu sistema está configurado. Agora é só inspecionar.</span>

@@ -1004,12 +1004,21 @@
 .guia .g-l li.ok button { cursor: default; }
 .guia.pronto { width: 300px; }
 .guia .g-pronto { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 18px 18px 16px; }
+.guia .g-pronto[hidden] { display: none; }
+.guia.pronto.min { width: auto; }
+.guia .g-aba { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 12px; border: 0; background: #E7EFF8; font: 600 12.5px/16px var(--font); color: #1A1A1A; cursor: pointer; }
+.guia .g-aba:hover { background: #DCE7F5; }
+.guia .g-aba:focus-visible { outline: 2px solid var(--destaque); outline-offset: -2px; }
+.guia .g-aba > .icone, .guia .g-aba > svg { color: var(--aprovado); flex: none; }
+.guia .g-aba .g-chev { margin-left: auto; }
 .guia .g-ilus { width: 132px; height: auto; margin-bottom: 6px; }
 .guia .g-pronto b { font: 600 17px/22px var(--font); color: #1A1A1A; }
 .guia .g-pronto span { font: var(--t-caption); color: #555; margin-bottom: 10px; }
 .guia .g-ok { height: 36px; padding: 0 20px; border: 0; border-radius: 4px; background: var(--destaque); color: #fff; font: 600 13.5px/1 var(--font); letter-spacing: .04em; cursor: pointer; }
 @media (max-width: 900px) {
   .guia, .shell.menu-recolhido .guia { left: 8px; width: min(320px, calc(100vw - 16px)); }
+  .shell .guia.pronto.min { width: auto; }
+  .guia .g-aba { min-height: 44px; }
 }
 @media print { .guia { display: none !important; } }
 

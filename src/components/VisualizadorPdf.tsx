@@ -63,11 +63,14 @@ export default function VisualizadorPdf({
   nomeArquivo,
   onErro,
   barraEm,
+  selo,
 }: {
   artefato: PdfArtefato;
   nomeArquivo: string;
   onErro?: (mensagem: string) => void;
   barraEm?: DestinoBarra;
+  /** Troca "Documento arquivado" por um dado do próprio arquivo (emissão, SHA). */
+  selo?: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
@@ -129,7 +132,7 @@ export default function VisualizadorPdf({
     return <div className="vpdf-aviso vpdf-aviso-erro">Não foi possível abrir o PDF deste documento.</div>;
   }
 
-  return <QuadroPdf url={url} bytes={bytes} nomeArquivo={nomeArquivo} paginas={artefato.paginas} barraEm={barraEm} />;
+  return <QuadroPdf url={url} bytes={bytes} nomeArquivo={nomeArquivo} paginas={artefato.paginas} barraEm={barraEm} selo={selo} />;
 }
 
 /**
