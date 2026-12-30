@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ROTULO_TAG, TAGS, type TagConta } from './classificarConta';
 import type { ContaCliente } from './PainelClientes';
+import SecaoAssinatura from './SecaoAssinatura';
 
 /**
  * EDITAR UM CLIENTE (21/09/2026).
@@ -37,6 +38,7 @@ export default function ModalEditarCliente({
   onAlternarAcesso,
   onValidade,
   onExcluir,
+  onVinculado,
 }: {
   conta: ContaCliente;
   ocupado: boolean;
@@ -47,6 +49,8 @@ export default function ModalEditarCliente({
   onAlternarAcesso: () => void;
   onValidade: () => void;
   onExcluir: () => void;
+  /** Um pagamento do Asaas foi ligado a esta conta. */
+  onVinculado: (msg: string) => void;
 }) {
   const [tag, setTag] = useState<TagConta>(conta.tag);
   const [valor, setValor] = useState(conta.valor_mensal != null ? String(conta.valor_mensal) : '');
@@ -75,6 +79,7 @@ export default function ModalEditarCliente({
         </div>
 
         <div className="adm-modal-corpo">
+          <SecaoAssinatura conta={conta} onVinculado={onVinculado} />
           <div className="adm-form-linha">
             <label>
               Tipo de cliente
@@ -98,11 +103,13 @@ export default function ModalEditarCliente({
                 value={valor}
                 onChange={(e) => setValor(e.target.value)}
                 placeholder={String(mensalidadePadrao)}
-                disabled={ocupado || tag !== 'pagante'}
+                disabled={ocupado || tag !== 'pagante' || !!conta.assinatura}
               />
               <small>
-                {tag === 'pagante'
-                  ? 'Em branco usa o valor padrão do painel.'
+                {conta.assinatura
+                  ? 'O valor vem da cobrança.'
+                  : tag === 'pagante'
+                  ? 'Só para quem paga por fora. Em branco não entra na receita.'
                   : 'Só a tag Pagante entra no faturamento.'}
               </small>
             </label>

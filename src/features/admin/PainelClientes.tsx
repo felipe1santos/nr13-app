@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
-import { rotuloStatusAssinatura } from '../../services/assinatura';
+import { SeloOrigem } from './SeloOrigem';
+import { ROTULO_SITUACAO, situacaoDaConta, textoPlano, type AssinaturaAdmin } from './assinaturaConta';
 import { fmtBytes, fmtPercentual, fracaoBase64, ordenarPorConsumo, type StorageStats, type UsoStats } from '../../pages/adminMetricas';
 import { fmtBRL, type Faturamento } from './painelAdmin';
 import { ROTULO_TAG, agruparPorTag, type TagConta } from './classificarConta';
@@ -46,6 +47,9 @@ export interface ContaCliente {
   ativo: boolean;
   assinatura_status?: string | null;
   acesso_expira_em?: string | null;
+  assinatura_ate?: string | null;
+  /** Cobrança vigente no Asaas ou na Kiwify. `null` = nenhuma ligada a esta conta. */
+  assinatura?: AssinaturaAdmin | null;
   classificacao?: string | null;
   valor_mensal?: number | null;
   /** A tag EFETIVA — manual, ou a deduzida. Calculada na página. */
@@ -109,6 +113,8 @@ export default function PainelClientes({
   onEditar,
   onExcluir,
   onNovoCliente,
+  onConferirAsaas,
+  conferindo,
   infra,
 }: {
   faturamento: Faturamento;
@@ -125,6 +131,9 @@ export default function PainelClientes({
   /** Exclusão completa (conta + dados). A confirmação é da página. */
   onExcluir: (c: ContaCliente) => void;
   onNovoCliente: () => void;
+  /** Relê no Asaas todas as assinaturas ligadas. Só por clique. */
+  onConferirAsaas: () => void;
+  conferindo: boolean;
   /** Cotas REAIS do plano, para a ocupação ter cor. `null` = sem a Edge. */
   infra: InfraSupabase | null;
 }) {
@@ -155,7 +164,12 @@ export default function PainelClientes({
 
   const visiveis = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    return q ? contas.filter((c) => (c.email ?? '').toLowerCase().includes(q)) : contas;
+    if (!q) return contas;
+    return contas.filter((c) =>
+      [c.email, c.assinatura?.comprador.nome, c.assinatura?.comprador.empresa].some((t) =>
+        (t ?? '').toLowerCase().includes(q),
+      ),
+    );
   }, [contas, busca]);
   const grupos = useMemo(() => agruparPorTag(visiveis), [visiveis]);
 
@@ -168,7 +182,7 @@ export default function PainelClientes({
             <span className="adm-kpi-rot">Receita mensal (MRR)</span>
             <strong className="adm-kpi-val">{fmtBRL(faturamento.mrr)}</strong>
             <small>
-              {faturamento.assinantes} pagante(s) · soma das mensalidades
+              {faturamento.assinantes} pagante(s) · anual contado como 1/12
             </small>
           </div>
           <div className="adm-kpi">
@@ -182,9 +196,14 @@ export default function PainelClientes({
             <small>{contas.filter((c) => c.tag === 'vitalicio').length} vitalícia(s)</small>
           </div>
         </div>
-        <button type="button" className="adm-btn-novo" onClick={onNovoCliente}>
-          + Novo cliente
-        </button>
+        <div className="adm-topo-acoes">
+          <button type="button" className="adm-btn-editar" onClick={onConferirAsaas} disabled={conferindo}>
+            {conferindo ? 'Conferindo…' : 'Conferir com o Asaas'}
+          </button>
+          <button type="button" className="adm-btn-novo" onClick={onNovoCliente}>
+            + Novo cliente
+          </button>
+        </div>
       </div>
 
       {/* ── OCUPAÇÃO DO SERVIDOR ───────────────────────────────────────────
@@ -249,7 +268,7 @@ export default function PainelClientes({
       <input
         className="admin-busca"
         type="search"
-        placeholder="Buscar por e-mail…"
+        placeholder="Buscar por e-mail, nome ou empresa…"
         value={busca}
         onChange={(e) => onBusca(e.target.value)}
       />
@@ -260,8 +279,8 @@ export default function PainelClientes({
             <tr>
               <th>Conta</th>
               <th title="Só a tag Pagante entra no MRR">Tag</th>
-              <th>Mensalidade</th>
-              <th>Status</th>
+              <th>Plano e valor</th>
+              <th>Situação</th>
               <th>Cliente desde</th>
               <th>Último acesso</th>
               <th>Acessos</th>
@@ -289,6 +308,7 @@ export default function PainelClientes({
                   </tr>
                   {!escondido && g.contas.map((c) => {
                     const u = uso.get(c.id);
+                    const sit = situacaoDaConta(c, c.assinatura ?? null);
                     const st = storage.get(c.id);
                     const equipamentos = (u?.equip_vaso ?? 0) + (u?.equip_caldeira ?? 0) + (u?.equip_autoclave ?? 0);
                     const consumo = (u?.bytes_total ?? 0) + (st?.bytes ?? 0);
@@ -296,6 +316,11 @@ export default function PainelClientes({
                       <tr key={c.id} className={ocupado === c.id ? 'ocupado' : ''}>
                         <td data-label="Conta" className="admin-email">
                           {c.email}
+                          {c.assinatura?.comprador.nome && (
+                            <span className="adm-comprador">
+                              {[c.assinatura.comprador.nome, c.assinatura.comprador.empresa].filter(Boolean).join(' · ')}
+                            </span>
+                          )}
                           {!c.ativo && <span className="adm-inline-sub">acesso bloqueado</span>}
                         </td>
                         {/* ETIQUETA, não seletor: a lista é lida muito mais do que
@@ -308,29 +333,33 @@ export default function PainelClientes({
                           >
                             {ROTULO_TAG[c.tag]}
                           </span>
+                          {c.assinatura && <SeloOrigem origem={c.assinatura.origem} />}
                         </td>
                         {/* Só quem paga mostra valor. "R$ 197,00" ao lado de uma conta
                             vitalícia é a linha exata que faria alguém somar errado. */}
-                        <td data-label="Mensalidade">
-                          {c.tag === 'pagante' ? (
+                        <td data-label="Plano e valor">
+                          {c.assinatura ? (
+                            <span className="adm-valor">{textoPlano(c.assinatura)}</span>
+                          ) : c.tag === 'pagante' && c.valor_mensal != null ? (
                             <span className="adm-valor">
-                              {fmtBRL(c.valor_mensal ?? faturamento.mensalidade)}
-                              {c.valor_mensal == null && (
-                                <i className="adm-tag-auto" title="usando o valor padrão do painel">
-                                  padrão
-                                </i>
-                              )}
+                              {fmtBRL(c.valor_mensal)}
+                              <i className="adm-tag-auto" title="valor digitado no painel, sem cobrança ligada">manual</i>
                             </span>
                           ) : (
                             <span className="adm-inline-muted">—</span>
                           )}
                         </td>
-                        <td data-label="Status">
-                          {/* Selo com a cor do estado: texto puro deixava "Somente
-                              leitura" com o mesmo peso de "Ativa". */}
-                          <span className={`admin-badge-assinatura ${c.assinatura_status ?? 'sem'}`}>
-                            {rotuloStatusAssinatura(c.assinatura_status ?? null)}
-                          </span>
+                        <td data-label="Situação">
+                          {/* A situação REAL (cobrança + data), não a coluna crua: conta
+                              vencida continuava escrita como "Ativa". */}
+                          {sit.id === 'sem_cobranca' && c.tag !== 'pagante' ? (
+                            <span className="adm-inline-muted">—</span>
+                          ) : (
+                            <>
+                              <span className={`admin-badge-assinatura ${sit.cor}`}>{ROTULO_SITUACAO[sit.id]}</span>
+                              {sit.detalhe && <span className="adm-comprador">{sit.detalhe}</span>}
+                            </>
+                          )}
                         </td>
                         <td data-label="Cliente desde">{data(c.criado_em)}</td>
                         <td data-label="Último acesso">{data(metas.get(c.id)?.last_sign_in_at ?? null)}</td>
@@ -379,7 +408,7 @@ export default function PainelClientes({
             {visiveis.length === 0 && (
               <tr>
                 <td colSpan={11} className="admin-vazio">
-                  {busca.trim() ? 'Nenhuma conta com esse e-mail.' : 'Nenhuma conta cadastrada.'}
+                  {busca.trim() ? 'Nenhuma conta encontrada.' : 'Nenhuma conta cadastrada.'}
                 </td>
               </tr>
             )}

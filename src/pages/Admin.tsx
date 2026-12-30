@@ -1,3 +1,5 @@
+import { lerAssinaturasAdmin, sincronizarAsaas } from '../features/admin/assinaturasAdminServico';
+import { receitaMensal, tagEfetiva, type AssinaturaAdmin } from '../features/admin/assinaturaConta';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../services/supabase';
@@ -18,7 +20,6 @@ import PainelClientes, { type ContaCliente } from '../features/admin/PainelClien
 import ModalNovoCliente, { type DadosNovoCliente } from '../features/admin/ModalNovoCliente';
 import ModalEditarCliente from '../features/admin/ModalEditarCliente';
 import {
-  tagDaConta,
   somarMensalidades,
   ROTULO_TAG,
   type TagConta,
@@ -178,6 +179,9 @@ function statusUsuario(p: Profile): { label: string; cls: string } {
   return { label: 'Ativo', cls: 'ativo' };
 }
 export default function Admin() {
+  /** Assinatura vigente por conta (Asaas/Kiwify). `null` = assinatura_pagamentos.sql não rodou. */
+  const [assinaturas, setAssinaturas] = useState<Map<string, AssinaturaAdmin> | null>(null);
+  const [sincronizando, setSincronizando] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [eventos, setEventos] = useState<LoginEvent[]>([]);
   const [metas, setMetas] = useState<Map<string, AuthMeta>>(new Map());
@@ -232,6 +236,7 @@ export default function Admin() {
       if (resProfiles.error) throw resProfiles.error;
       setProfiles((resProfiles.data as Profile[]) ?? []);
       setEventos((resEventos.data as LoginEvent[]) ?? []);
+      setAssinaturas(await lerAssinaturasAdmin());
       // Metadados do Auth (último login real, e-mail confirmado) via Edge Function.
       const { data: metaData, error: metaErr } = await supabase.functions.invoke('admin', {
         body: { action: 'auth_meta' },
@@ -321,25 +326,25 @@ export default function Admin() {
     const cortesia: Profile[] = [];
     const internas: Profile[] = [];
     for (const p of mestres) {
-      const tag = tagDaConta(p);
+      const tag = tagEfetiva(p, assinaturas?.get(p.id) ?? null);
       if (tag === 'pagante') pagantes.push(p);
       else if (tag === 'vitalicio') cortesia.push(p);
       else if (tag === 'interna') internas.push(p);
     }
     return { pagantes, cortesia, internas };
-  }, [profiles]);
+  }, [profiles, assinaturas]);
   const assinantes = contas.pagantes;
   /**
-   * O MRR é a SOMA das mensalidades de cada pagante, não pagantes × valor
-   * único: com preços diferentes por cliente, o número antigo não era o
-   * faturamento de ninguém. Quem está sem valor informado entra pelo padrão —
-   * zerar em silêncio encolheria a receita sem ninguém mexer em preço.
+   * O MRR é o que foi COBRADO de quem está em dia: mensal pelo valor cheio, anual dividido por 12.
+   * Sem assinatura_pagamentos.sql no banco, volta à soma das mensalidades digitadas.
    */
   const faturamento = useMemo(() => {
-    const { mrr } = somarMensalidades(assinantes, MENSALIDADE_PADRAO);
     const base = calcularFaturamento(assinantes.length, MENSALIDADE_PADRAO);
+    const mrr = assinaturas
+      ? assinantes.reduce((s, p) => s + receitaMensal(p, assinaturas.get(p.id) ?? null), 0)
+      : somarMensalidades(assinantes, MENSALIDADE_PADRAO).mrr;
     return { ...base, mrr, anual: mrr * 12 };
-  }, [assinantes]);
+  }, [assinantes, assinaturas]);
   /**
    * Séries dos gráficos.
    *
@@ -468,17 +473,33 @@ export default function Admin() {
           ativo: p.ativo,
           assinatura_status: p.assinatura_status,
           acesso_expira_em: p.acesso_expira_em,
+          assinatura_ate: p.assinatura_ate,
+          assinatura: assinaturas?.get(p.id) ?? null,
           classificacao: p.classificacao,
           valor_mensal: p.valor_mensal,
-          tag: tagDaConta(p),
+          tag: tagEfetiva(p, assinaturas?.get(p.id) ?? null),
         }))
         .sort(
           (a, b) =>
             (uso.get(b.id)?.relatorios ?? 0) - (uso.get(a.id)?.relatorios ?? 0) ||
             (a.email ?? '').localeCompare(b.email ?? ''),
         ),
-    [profiles, uso],
+    [profiles, uso, assinaturas],
   );
+  async function conferirAsaas() {
+    setSincronizando(true);
+    setErro(null);
+    setAviso(null);
+    try {
+      const { conferidas, falhas } = await sincronizarAsaas();
+      await carregar();
+      setAviso(`${conferidas} assinatura(s) conferida(s) no Asaas${falhas ? `, ${falhas} com falha` : ''}.`);
+    } catch (e: unknown) {
+      setErro(e instanceof Error ? e.message : 'Falha ao conferir com o Asaas.');
+    } finally {
+      setSincronizando(false);
+    }
+  }
   /** A linha da tabela de volta ao perfil — as ações trabalham com o perfil. */
   function perfilDe(c: ContaCliente): Profile {
     const achado = profiles.find((p) => p.id === c.id);
@@ -756,6 +777,7 @@ export default function Admin() {
           totais={totais}
           resumo={resumo}
           assinantes={assinantes.length}
+          mrr={faturamento.mrr}
           serieUsoAusente={serieUso === null}
         />
       ) : (
@@ -772,6 +794,8 @@ export default function Admin() {
           onEditar={(c) => setEditando(c)}
           onExcluir={(c) => void excluir(perfilDe(c))}
           onNovoCliente={() => setModalNovo(true)}
+          onConferirAsaas={() => void conferirAsaas()}
+          conferindo={sincronizando}
           infra={infra}
         />
       )}
@@ -787,6 +811,10 @@ export default function Admin() {
           ocupado={acaoEmAndamento === editando.id}
           mensalidadePadrao={faturamento.mensalidade}
           onFechar={() => setEditando(null)}
+          onVinculado={(msg) => {
+            setEditando(null);
+            void carregar().then(() => setAviso(msg));
+          }}
           onSalvar={(tag, valor) => {
             const p = perfilDe(editando);
             // Tag e mensalidade saem numa gravação só: duas chamadas

@@ -85,11 +85,11 @@ describe('consistência maquinaEstados.ts <-> kiwify_webhook/index.ts', () => {
   // {cancelada_no_prazo, ate:null} = sem vencimento = acesso permanente e grátis.
   // Só dá para checar por texto: a Edge Function roda em Deno e não é importável aqui.
   it('não lê mais o estado da assinatura na busca por sck/e-mail', () => {
-    expect(TEXTO_INDEX).not.toContain("select('id, org_id, assinatura_status, assinatura_ate')");
+    expect(TEXTO_INDEX).not.toContain("select('id, org_id, assinatura_status, assinatura_ate, classificacao')");
   });
 
   it('relê assinatura_status/ate pelo profileId da ORG antes de aplicar a transição', () => {
-    const idxLeitura = TEXTO_INDEX.indexOf(".select('assinatura_status, assinatura_ate')");
+    const idxLeitura = TEXTO_INDEX.indexOf(".select('assinatura_status, assinatura_ate, classificacao')");
     expect(idxLeitura).toBeGreaterThan(-1);
     expect(TEXTO_INDEX.slice(idxLeitura, idxLeitura + 200)).toContain(".eq('id', profileId)");
     expect(idxLeitura).toBeLessThan(TEXTO_INDEX.indexOf('aplicarEvento(atual,'));

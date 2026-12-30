@@ -175,7 +175,7 @@ Deno.serve(async (req) => {
       name: empresa ? `${nome} · ${empresa}`.slice(0, 120) : nome, email, mobilePhone: celular, cpfCnpj: documento,
       externalReference: `nr13:${orgId}`, notificationDisabled: false,
     });
-    const assinatura = await asaas<{ id: string }>('POST', '/subscriptions', {
+    const assinatura = await asaas<{ id: string; value?: number }>('POST', '/subscriptions', {
       customer: cliente.id, billingType: 'UNDEFINED', value: p.valor, nextDueDate: vencimento, cycle: p.ciclo,
       description: p.descricao, externalReference: `nr13:${orgId}`,
     });
@@ -184,9 +184,11 @@ Deno.serve(async (req) => {
     const faturaUrl = primeira?.invoiceUrl ?? null;
 
     const { error: eIns } = await admin.from('asaas_assinaturas').insert({
-      profile_id: orgId, plano, valor: p.valor, asaas_cliente_id: cliente.id, asaas_assinatura_id: assinatura.id,
+      profile_id: orgId, plano, valor: assinatura.value ?? p.valor, asaas_cliente_id: cliente.id, asaas_assinatura_id: assinatura.id,
       status: 'aguardando', fatura_url: faturaUrl, ultima_cobranca_id: primeira?.id ?? null,
       proximo_vencimento: primeira?.dueDate ?? vencimento, ip, conta_nova: contaNova,
+      comprador_nome: nome, comprador_empresa: empresa || null, comprador_email: email,
+      comprador_celular: celular, comprador_documento: documento,
     });
     if (eIns) {
       console.error('asaas_assinar: gravar assinatura', eIns.message);

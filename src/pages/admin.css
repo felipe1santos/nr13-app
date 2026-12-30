@@ -1365,3 +1365,28 @@
 .adm-barra i {
   border-radius: var(--r-xs);
 }
+
+/* ── Cobrança real na lista e no modal (30/12/2026) ── */
+.adm-topo-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adm-selo-origem { vertical-align: middle; margin-left: 6px; flex: none; }
+.adm-selo-origem rect { fill: #0030b9; }
+.adm-selo-origem.kiwify rect { fill: #0b7a53; }
+.adm-selo-origem path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.adm-comprador { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; opacity: 0.75; }
+.adm-ass-resumo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adm-ass-resumo .adm-selo-origem { margin-left: 0; }
+.adm-ass-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px 16px; margin: 10px 0; }
+.adm-ass-dados dt { font-size: 11px; opacity: 0.7; }
+.adm-ass-dados dd { margin: 0; overflow-wrap: anywhere; }
+.adm-ass-busca { display: grid; gap: 8px; margin-top: 8px; }
+.adm-ass-busca form > div { display: flex; gap: 8px; margin-top: 4px; }
+.adm-ass-busca input { flex: 1; min-width: 0; }
+.adm-ass-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adm-ass-item > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.adm-ass-item strong { display: block; }
+.adm-modal .adm-modal-corpo { padding: 14px 20px; }
+.adm-modal-corpo .admin-tabela-consumo { margin-bottom: 10px; }
+@media (max-width: 640px) {
+  .adm-ass-busca form > div { flex-direction: column; }
+  .adm-modal-corpo .admin-tabela-consumo { display: block; overflow-x: auto; }
+}

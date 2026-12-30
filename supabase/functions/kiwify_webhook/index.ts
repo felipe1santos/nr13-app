@@ -26,7 +26,7 @@
 // como duplicata (200, sem reprocessar) em vez de estourar como erro genérico.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { extrairDados, type EventoKiwify } from './parser.ts';
+import { ajustarValidade, extrairDados, extrairDetalhes, type EventoKiwify } from './parser.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -148,6 +148,11 @@ Deno.serve(async (req) => {
     payload = { _corpo_invalido: true };
   }
   const dados = extrairDados(payload);
+  const detalhes = extrairDetalhes(payload);
+  // A conta Kiwify vende outros produtos: evento de outro produto não libera nem corta o NR13.
+  if (detalhes.produto && !/nr\s*-?\s*13/i.test(detalhes.produto)) {
+    return new Response(JSON.stringify({ ok: true, ignorado: 'outro produto' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
 
   // 3. Acha a conta: e-mail da compra, ou sck (= id do usuário no Supabase)
   // IMPORTANTE: o casamento por e-mail é SEMPRE igualdade exata (.eq), nunca ILIKE — o e-mail
@@ -182,11 +187,12 @@ Deno.serve(async (req) => {
   // como "período ainda em aberto" e gravava {cancelada_no_prazo, ate:null} = SEM VENCIMENTO:
   // conta cancelada com acesso permanente e de graça.
   let atual = { status: 'trial', ate: null as string | null };
+  let classificacao: string | null = null;
   let atualLido = false;
   if (profileId) {
     const { data, error } = await admin
       .from('profiles')
-      .select('assinatura_status, assinatura_ate')
+      .select('assinatura_status, assinatura_ate, classificacao')
       .eq('id', profileId)
       .maybeSingle();
     if (error) console.error('kiwify_webhook: erro ao ler estado atual da org', error.message);
@@ -195,6 +201,7 @@ Deno.serve(async (req) => {
         status: (data.assinatura_status as string) ?? 'trial',
         ate: (data.assinatura_ate as string | null) ?? null,
       };
+      classificacao = (data.classificacao as string | null) ?? null;
       atualLido = true;
     }
   }
@@ -299,20 +306,39 @@ Deno.serve(async (req) => {
   // 6. Aplica o estado (só quando a conta foi identificada, o evento é conhecido e não é
   // duplicata) — e só marca a linha como processada DEPOIS do UPDATE de profiles ter sucesso.
   if (podeProcessar) {
-    const novo = aplicarEvento(atual, dados.evento as EventoKiwify, new Date());
+    const agora = new Date();
+    const evento = dados.evento as EventoKiwify;
+    const novo = ajustarValidade(aplicarEvento(atual, evento, agora), atual.ate, evento, detalhes.acessoAte, agora);
+    const pagou = evento === 'compra_aprovada' || evento === 'subscription_renewed';
+
+    // Cortesia e conta da casa não mudam por cobrança; e quem já migrou para o Asaas não perde o
+    // acesso porque cancelou a assinatura antiga daqui.
+    const { data: noAsaas, error: erroAsaas } = await admin
+      .from('asaas_assinaturas')
+      .select('id')
+      .eq('profile_id', profileId as string)
+      .in('status', ['ativa', 'atrasada'])
+      .not('pago_em', 'is', null)
+      .limit(1);
+    if (erroAsaas) console.error('kiwify_webhook: erro ao ler assinatura Asaas', erroAsaas.message);
+    const mantemAcesso =
+      classificacao === 'vitalicio' || classificacao === 'interna' || (!pagou && !!noAsaas?.length);
+
     const { error: erroUpdate } = await admin
       .from('profiles')
       .update({
-        assinatura_status: novo.status,
-        assinatura_ate: novo.ate,
+        ...(mantemAcesso ? {} : {
+          assinatura_status: novo.status,
+          assinatura_ate: novo.ate,
+          // Mantém a coluna legada coerente para o painel Admin e os gates antigos.
+          plano: novo.status === 'somente_leitura' ? 'expirado' : 'completo',
+          acesso_expira_em: novo.ate,
+        }),
         // Só grava quando o evento TROUXE o dado: nem todo payload da Kiwify traz
         // subscription_id/e-mail, e sobrescrever com null apagaria o vínculo gravado por um
         // evento anterior (a conta perderia a referência da assinatura na Kiwify).
         ...(dados.subscriptionId ? { kiwify_subscription_id: dados.subscriptionId } : {}),
-        ...(dados.email ? { kiwify_email: dados.email } : {}),
-        // Mantém a coluna legada coerente para o painel Admin e os gates antigos.
-        plano: novo.status === 'somente_leitura' ? 'expirado' : 'completo',
-        acesso_expira_em: novo.ate,
+        kiwify_email: dados.email ?? undefined,
       })
       .eq('id', profileId as string);
 
@@ -328,6 +354,18 @@ Deno.serve(async (req) => {
         status: 500,
         headers: { 'Content-Type': 'application/json' },
       });
+    }
+
+    // Histórico para o painel: um pagamento por pedido, com o valor cobrado do cliente.
+    if (detalhes.pedidoId && detalhes.valor !== null && (pagou || evento === 'compra_reembolsada' || evento === 'chargeback')) {
+      const { error: erroPag } = await admin.from('pagamentos_assinatura').upsert({
+        origem: 'kiwify', cobranca_id: detalhes.pedidoId, profile_id: profileId, assinatura_ref: dados.subscriptionId,
+        plano: detalhes.plano, valor: detalhes.valor, forma: detalhes.forma, status: pagou ? 'pago' : 'estornado',
+        ...(pagou ? { vencimento: agora.toISOString().slice(0, 10), pago_em: agora.toISOString() } : {}),
+        atualizado_em: agora.toISOString(),
+      });
+      // O acesso já foi aplicado: reenviar por causa do histórico reaplicaria a transição.
+      if (erroPag) console.error('kiwify_webhook: erro ao gravar pagamento', erroPag.message);
     }
 
     // profiles já está correto neste ponto — só falta rotular o evento como processado.

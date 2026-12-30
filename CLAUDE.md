@@ -1155,6 +1155,18 @@ A regra vive em 3 lugares que precisam concordar: `src/features/assinatura/maqui
   entra ou a "liberada" não escreve.
 - Evento sem conta identificada vira **órfão** em `kiwify_eventos` — nunca se chuta um perfil.
 
+### §11-bis — Painel: a cobrança real manda (30/12/2026)
+
+> **REGRA QUE NÃO SE QUEBRA:** o painel do dono mostra o que foi COBRADO. Nunca um preço padrão,
+> nunca "Ativa" para conta vencida; a tag manual só vence a cobrança em Vitalício e Interna.
+
+- `supabase/assinatura_pagamentos.sql`: tabela `pagamentos_assinatura` (Asaas + Kiwify), dados do comprador
+  em `asaas_assinaturas` e a RPC `admin_assinaturas()` (só admin). Regra da tela: `assinaturaConta.ts`.
+- Edge `asaas_sync`: liga assinatura/cobrança avulsa do Asaas a uma conta (o dono escolhe; a conta Asaas
+  é dividida com outros sistemas, nada é ligado por e-mail sozinho) e confere todas uma vez por dia.
+- Atraso/cancelamento/estorno só mexem na conta se a assinatura já foi paga e não há outra em vigor (`afetaConta`).
+- Kiwify: a primeira compra chega como `order_approved`; a validade vem de `access_until`, não de "+30 dias".
+
 ### Pendência
 
 O payload real da Kiwify não é público: o parser lê por tentativa. Validar com uma compra de teste

@@ -1,7 +1,6 @@
 import { Icone, type NomeIcone } from '../../components/Icone';
 import { fmtBytes, fmtPercentual } from '../../pages/adminMetricas';
 import {
-  MENSALIDADE_PADRAO,
   fmtBRL,
   somaSerie,
   variacaoPercentual,
@@ -112,6 +111,7 @@ export default function PainelVisaoGeral({
   totais,
   resumo,
   assinantes,
+  mrr,
   serieUsoAusente,
 }: {
   series: SeriesVisao;
@@ -121,6 +121,7 @@ export default function PainelVisaoGeral({
   totais: TotaisParque;
   resumo: { total: number; pendentes: number; ativosHoje: number; vencendo: number };
   assinantes: number;
+  mrr: number;
   serieUsoAusente: boolean;
 }) {
   const somaArmazenamento = totais.banco + totais.bucket;
@@ -144,8 +145,8 @@ export default function PainelVisaoGeral({
           <CardStatus
             icone="trendup"
             rotulo="Receita mensal"
-            valor={fmtBRL(assinantes * MENSALIDADE_PADRAO)}
-            detalhe={`${fmtBRL(MENSALIDADE_PADRAO)} por assinante`}
+            valor={fmtBRL(mrr)}
+            detalhe="o que está em dia; anual conta 1/12"
             tom="verde"
           />
           <CardStatus
