@@ -3434,3 +3434,8 @@ body.doc-foco .meta-barra-fixa { padding-top: 6px; padding-bottom: 6px; }
 .meta-sugerir-prazo:hover:not(:disabled) { background: #FFEDD5; color: #C2410C; }
 .meta-sugerir-prazo:disabled { opacity: 0.55; cursor: not-allowed; }
 .meta-sugerir-prazo:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
+
+/* Rascunho com certificado de calibração já substituído por um mais novo (30/12/2026). */
+.rel-aviso-certs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 8px 12px; border: 1px solid var(--warn-line, #F0DBA6); border-radius: 4px; background: var(--amber-bg, #FFF7E0); color: var(--text, #2D3339); font-size: 13px; }
+.rel-aviso-certs > span { flex: 1 1 220px; min-width: 0; }
+.rel-aviso-certs button { min-height: 36px; padding: 6px 14px; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: var(--destaque, #0C4F9B); font-weight: 600; cursor: pointer; }

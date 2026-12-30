@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
-import { definicaoDe } from '../calibracoes/instrumentos';
-import { contagemParaRelatorio, folhaDoRelatorio, listarCalibracoes } from '../calibracoes/calibracaoService';
-import type { DadosCalibracao } from '../calibracoes/tipos';
-import { listarLotes, salvarLote, type LoteCal } from '../calibracoes/componentesService';
+import { folhaDoRelatorio } from '../calibracoes/calibracaoService';
+import { salvarLote } from '../calibracoes/componentesService';
+import { itensCalibracaoDaTag } from './certificadosDoRelatorio';
 import { listarContainers } from '../inspecoes/inspecaoService';
 import { DOCS_POR_FORMULARIO, type FormularioEnsaio } from '../inspecoes/tipos';
 import { DOCUMENTOS_DISPONIVEIS, type TipoInspecao } from './tipos';
@@ -77,16 +76,6 @@ interface Props {
   aoVoltar?: () => void;
 }
 
-// Item selecionável da seção "Calibrações": um LOTE inteiro (todas as calibrações da
-// rodada) ou uma calibração avulsa antiga. Marcar o lote injeta todos os certificados
-// dele; os PDFs dos padrões (por tipo) entram automaticamente no final do PDF.
-interface ItemCalibracao {
-  id: string;
-  rotulo: string;
-  certs: DadosCalibracao[];
-  lote?: LoteCal;
-}
-
 /**
  * Uma linha do bloco "Injeção Automática": o que o sistema ACHOU salvo para
  * este equipamento, e que o usuário decide levar ou não para o documento.
@@ -103,10 +92,6 @@ interface ItemAutomatico {
   alternar: () => void;
   titulo: string;
 }
-
-const tsDoId = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
-
-const contagemPorTipo = contagemParaRelatorio;
 
 /** O documento do relatório → o formulário de campo que o alimenta. */
 const FORM_DO_DOC = new Map<string, FormularioEnsaio>(
@@ -146,30 +131,7 @@ export default function ModalNovaInspecao({ onClose, onGerar, tag = '', resumo, 
   const [marcados, setMarcados] = useState<string[]>(
     DOCUMENTOS_DISPONIVEIS.filter((d) => !ENSAIOS.has(d)),
   );
-  // 3 últimas calibrações (lote conta como 1 item; avulsas antigas idem), mais recentes primeiro.
-  const itensCalibracao = useMemo<ItemCalibracao[]>(() => {
-    if (!tag) return [];
-    const cals = listarCalibracoes(tag);
-    const doLote: ItemCalibracao[] = listarLotes(tag)
-      .map((lote) => ({ lote, certs: cals.filter((c) => c.loteId === lote.id) }))
-      .filter((x) => x.certs.length > 0)
-      .map(({ lote, certs }) => ({
-        id: lote.id,
-        rotulo: `${lote.descricao || `Lote de calibração — ${lote.criadoEm}`} (${contagemPorTipo(certs)})`,
-        certs,
-        lote,
-      }));
-    const avulsas: ItemCalibracao[] = cals
-      // Avulsa sem folha (terceiro, rascunho) não entra aqui: não viraria folha
-      // nenhuma — a de laboratório é citada no quadro 7.1.1.
-      .filter((c) => !c.loteId && folhaDoRelatorio(c) !== null)
-      .map((c) => ({
-        id: c.id,
-        rotulo: `${definicaoDe(c.tipo).curto} — ${c.nome} · ${c.numeroCertificado || 's/ nº'} (${c.dataCalibracao || c.criadoEm})`,
-        certs: [c],
-      }));
-    return [...doLote, ...avulsas].sort((a, b) => tsDoId(b.id) - tsDoId(a.id)).slice(0, 3);
-  }, [tag]);
+  const itensCalibracao = useMemo(() => itensCalibracaoDaTag(tag), [tag]);
   const [calibSelecionados, setCalibSelecionados] = useState<Set<string>>(new Set());
 
   const origens = useMemo(() => origemDeCampo(tag), [tag]);

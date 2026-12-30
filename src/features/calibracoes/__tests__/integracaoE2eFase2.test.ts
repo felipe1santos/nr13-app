@@ -30,8 +30,12 @@ describe('assistente de criação de relatório', () => {
   });
 
   it('calibração avulsa sem folha (terceiro, rascunho) não é oferecida como "folha no fim"', () => {
+    // Desde 30/12/2026 a regra mora num lugar só, e as duas telas a usam.
+    expect(readFileSync('src/features/relatorios/certificadosDoRelatorio.ts', 'utf8')).toContain(
+      '.filter((c) => !c.loteId && folhaDoRelatorio(c) !== null)',
+    );
     for (const f of ['src/features/relatorios/ModalCriarRelatorio.tsx', 'src/features/relatorios/ModalNovaInspecao.tsx']) {
-      expect(readFileSync(f, 'utf8'), f).toContain('.filter((c) => !c.loteId && folhaDoRelatorio(c) !== null)');
+      expect(readFileSync(f, 'utf8'), f).toContain('itensCalibracaoDaTag(tag)');
     }
   });
 });

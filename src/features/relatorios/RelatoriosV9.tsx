@@ -590,12 +590,12 @@ export default function RelatoriosV9({ aoAbrir, aoEscolherEquipamento, aoContinu
    * Cria a cópia (rascunho gravado, com id novo) e abre o EDITOR nela — pelo
    * mesmo caminho de "Continuar editando". O original só é lido.
    */
-  async function confirmarDuplicar() {
+  async function confirmarDuplicar(certificados?: string[]) {
     if (!duplicando) return;
     setOcupadoAcao(true);
     setErroAcao('');
     try {
-      const r = await duplicarRelatorio(duplicando.relatorioId, duplicando.tag);
+      const r = await duplicarRelatorio(duplicando.relatorioId, duplicando.tag, Date.now(), certificados);
       if (!r.relatorio) {
         setErroAcao(avisoDaAbertura(r.estado));
         return;
@@ -988,7 +988,9 @@ export default function RelatoriosV9({ aoAbrir, aoEscolherEquipamento, aoContinu
             setDuplicando(null);
             setErroAcao('');
           }}
-          aoConfirmar={() => void confirmarDuplicar()}
+          relatorioId={duplicando.relatorioId}
+          tag={duplicando.tag}
+          aoConfirmar={(certificados) => void confirmarDuplicar(certificados)}
         />
       )}
 

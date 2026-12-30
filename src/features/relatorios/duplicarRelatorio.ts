@@ -41,6 +41,13 @@
  *   faria a cópia, meses depois, parecer a inspeção antiga emitida de novo.
  *   A finalização já avisa quando elas faltam.
  *
+ * ## Certificados de calibração (30/12/2026)
+ *
+ * As folhas `?calibId=` apontam para UM certificado. Copiá-las em silêncio fazia
+ * a cópia sair com a calibração antiga depois de o instrumento ser recalibrado.
+ * Quem duplica escolhe (`ModalDuplicar`), com a versão atual já marcada; sem
+ * escolha (`certificados` ausente) valem os do original.
+ *
  * ## Fotos e anexos
  *
  * A cópia não copia arquivo nenhum: ganha um container PRÓPRIO, com os dados
@@ -58,6 +65,8 @@ import { carregarOverrides, gravarOverrides, type MapaOverrides } from './overri
 import { limparNomeDocumento, nomeSugerido } from './nomeDocumento';
 import { modeloDaEmpresa } from './modeloDocumento';
 import type { RelatorioMeta, RelatorioSalvo } from './tipos';
+import { carregarCalibracoes, idsNoDocumento, marcarLotesUsados, trocarCertificados } from './certificadosDoRelatorio';
+import type { DadosCalibracao } from '../calibracoes/tipos';
 
 /**
  * Overrides de texto que NÃO passam para a cópia: as datas da inspeção, a ART
@@ -171,6 +180,16 @@ export interface ResultadoDuplicacao {
   relatorio: RelatorioSalvo | null;
 }
 
+/** O que o modal precisa mostrar antes de duplicar. `null` = não deu para ler o original. */
+export async function certificadosParaDuplicar(
+  id: string,
+  tag: string,
+): Promise<{ ids: string[]; cals: DadosCalibracao[] } | null> {
+  const { relatorio } = await abrirRelatorio(id, tag);
+  if (!relatorio) return null;
+  return { ids: idsNoDocumento(relatorio.documentos ?? []), cals: await carregarCalibracoes(tag) };
+}
+
 /**
  * Duplica o relatório `id` do equipamento `tag` e GRAVA a cópia como rascunho.
  *
@@ -182,6 +201,7 @@ export async function duplicarRelatorio(
   id: string,
   tag: string,
   agora: number = Date.now(),
+  certificados?: readonly string[],
 ): Promise<ResultadoDuplicacao> {
   const abertura = await abrirRelatorio(id, tag);
   const original = abertura.relatorio;
@@ -196,6 +216,13 @@ export async function duplicarRelatorio(
     hojeBr: new Date(agora).toLocaleDateString('pt-BR'),
     modeloDocumento: modeloDaEmpresa(),
   });
+
+  if (certificados) {
+    const cals = await carregarCalibracoes(tag);
+    copia.documentos = trocarCertificados(copia.documentos, certificados, cals);
+    copia.meta = { ...copia.meta, documentos: trocarCertificados(copia.meta.documentos ?? copia.documentos, certificados, cals) };
+    await marcarLotesUsados(tag, certificados, cals);
+  }
 
   // CONTAINER PRÓPRIO (22/10/2026). Antes a cópia apontava para o MESMO
   // container do original: editar medição, acumulação ou foto na cópia mudava o

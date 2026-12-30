@@ -118,12 +118,16 @@ export function folhaDoRelatorio(cal: DadosCalibracao): string | null {
  * relatório — congelado em RelatorioMeta.certCalibracoes na geração: editar/excluir a
  * calibração depois não altera o relatório salvo (imutabilidade §7-bis).
  */
-export function snapshotCalibracoesDosDocs(documentos: string[]): Record<string, unknown> {
+export function snapshotCalibracoesDosDocs(
+  documentos: string[],
+  /** A lista da TAG: em aparelho novo a chave por id não está no cache, e o certificado sairia vazio. */
+  daTag: readonly DadosCalibracao[] = [],
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const doc of documentos) {
     const m = /[?&]calibId=([^&]+)/.exec(doc);
     if (!m) continue;
-    const item = ler<unknown>(chaveItem(m[1]));
+    const item = ler<unknown>(chaveItem(m[1])) ?? daTag.find((c) => c.id === m[1]);
     if (item) out[m[1]] = item;
   }
   return out;

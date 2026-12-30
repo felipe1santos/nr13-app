@@ -78,7 +78,10 @@ import { listarFuncionarios } from '../features/cadastros/cadastroService';
 import type { Funcionario } from '../features/cadastros/tipos';
 import { validadesPorRelatorio, vincularLotesPendentes } from '../features/calibracoes/componentesService';
 import { listarRastreabilidadesAtivas, rastreabilidadesParaRelatorio } from '../features/relatorios/rastreabilidadeService';
-import { snapshotCalibracoesDosDocs } from '../features/calibracoes/calibracaoService';
+import { listarCalibracoes, snapshotCalibracoesDosDocs } from '../features/calibracoes/calibracaoService';
+import type { DadosCalibracao } from '../features/calibracoes/tipos';
+import ModalCertificadosRelatorio from '../features/relatorios/ModalCertificadosRelatorio';
+import { carregarCalibracoes, certificadosDesatualizados, marcarLotesUsados, trocarCertificados } from '../features/relatorios/certificadosDoRelatorio';
 import AnexosRastreabPreview from '../features/relatorios/AnexosRastreabPreview';
 import { registrarUso } from '../services/usoMetricas';
 import { avisarBloqueioDocumentos, documentosBloqueados } from '../services/trial';
@@ -247,6 +250,9 @@ function RelatoriosLegado() {
    * barra existe para poupar. Ver `PreviaVetorial`.
    */
   const [aplicadoEm, setAplicadoEm] = useState(0);
+  const [modalCertificados, setModalCertificados] = useState(false);
+  /** Quantos certificados do rascunho aberto já têm um mais novo do mesmo instrumento. */
+  const [certsAntigos, setCertsAntigos] = useState(0);
   // Relatório finalizado sendo VISTO pelo arquivo (não remontado). Null = fluxo
   // legado. Declarado aqui em cima porque o palco depende dele.
   const [relatorioArquivado, setRelatorioArquivado] = useState<RelatorioSalvo | null>(null);
@@ -868,7 +874,7 @@ function RelatoriosLegado() {
     novaMeta.assinantes = snapshotAssinantes(a, funcs);
     // Congela também as calibrações injetadas (dados das folhas ?calibId=) e as versões dos
     // certificados padrão — editar calibração/certificado depois não altera este relatório.
-    novaMeta.certCalibracoes = snapshotCalibracoesDosDocs(comTermo);
+    novaMeta.certCalibracoes = snapshotCalibracoesDosDocs(comTermo, listarCalibracoes(tagAtual));
     novaMeta.rastreabIds = rastreabilidadesParaRelatorio(comTermo).map((r) => r.id);
     // Sempre regrava (limpa quando não há container): sem isto, um relatório sem container exibe
     // os dados de campo do ÚLTIMO relatório gerado (chaves nr13_inspecao_atual/nr13_injecao_atual).
@@ -945,7 +951,7 @@ function RelatoriosLegado() {
             ...r.meta,
             assinantes: r.meta.assinantes ?? snapshotAssinantes(a, funcs),
             empresa: r.meta.empresa ?? snapshotEmpresa(),
-            certCalibracoes: r.meta.certCalibracoes ?? snapshotCalibracoesDosDocs(r.documentos),
+            certCalibracoes: r.meta.certCalibracoes ?? snapshotCalibracoesDosDocs(r.documentos, await carregarCalibracoes(r.tagVaso)),
             rastreabIds: r.meta.rastreabIds ?? rastreabilidadesParaRelatorio(r.documentos).map((x) => x.id),
           },
         };
@@ -1020,6 +1026,52 @@ function RelatoriosLegado() {
     if (r) await salvarNoHistorico({ ...r, nome: novoNome });
     setRenomeandoId(null);
     setHistorico(listarHistorico(tag));
+  }
+
+  // Rascunho aberto: compara os certificados dele com os atuais da TAG (só leitura).
+  useEffect(() => {
+    let vivo = true;
+    if (tela !== 'visualizador' || !documentos || !tag || somenteLeitura) {
+      void Promise.resolve().then(() => vivo && setCertsAntigos(0));
+    } else {
+      void carregarCalibracoes(tag).then((l) => vivo && setCertsAntigos(certificadosDesatualizados(documentos, l).length));
+    }
+    return () => {
+      vivo = false;
+    };
+  }, [tela, documentos, tag, somenteLeitura]);
+
+  /**
+   * Troca os certificados de calibração do RASCUNHO e refaz o que é congelado a partir deles
+   * (dados do certificado e padrões anexados). Relatório finalizado não chega aqui.
+   */
+  async function aplicarCertificados(ids: string[], cals: DadosCalibracao[]) {
+    if (!meta || !documentos || somenteLeitura) return;
+    const docs = trocarCertificados(documentos, ids, cals);
+    const antigos = (meta.certCalibracoes ?? {}) as Record<string, unknown>;
+    const certCalibracoes: Record<string, DadosCalibracao> = {};
+    for (const id of ids) {
+      const c = cals.find((x) => x.id === id) ?? (antigos[id] as DadosCalibracao | undefined);
+      if (c) certCalibracoes[id] = c;
+    }
+    const novaMeta: RelatorioMeta = {
+      ...meta,
+      documentos: docs,
+      certCalibracoes,
+      rastreabIds: rastreabilidadesParaRelatorio(docs, certCalibracoes).map((r) => r.id),
+    };
+    // Rascunho já salvo: a troca vale na hora. Relatório recém-gerado segue sem registro até o Salvar.
+    if (carregarRelatorio(meta.codigo, tag)) {
+      await drenarPonte((chave, valor) => salvar(chave, JSON.parse(valor)));
+      await gravarRascunho(montarRegistro(novaMeta, docs, { status: 'Rascunho' }));
+    }
+    await marcarLotesUsados(tag, ids, cals);
+    await gravarMetaAtual(novaMeta);
+    setDocumentos(docs);
+    setMeta(novaMeta);
+    setVersao((v) => v + 1);
+    setAplicadoEm(Date.now());
+    setModalCertificados(false);
   }
 
   async function atualizarMetadados() {
@@ -1714,6 +1766,15 @@ function RelatoriosLegado() {
                     desabilitado: exportando,
                     icone: <Icone nome={documentosBloqueados() ? 'cadeado' : 'download'} tam={15} />,
                   },
+                  ...(somenteLeitura
+                    ? []
+                    : [
+                        {
+                          rotulo: 'Certificados de calibração',
+                          aoEscolher: () => setModalCertificados(true),
+                          icone: <Icone nome="award" tam={15} />,
+                        },
+                      ]),
                   ...(fonteDeImpressao(relatorioArquivado) !== 'arquivo'
                     ? [
                         {
@@ -1729,6 +1790,26 @@ function RelatoriosLegado() {
             }
           />
 
+          {certsAntigos > 0 && !somenteLeitura && (
+            <div className="rel-aviso-certs no-print" role="status">
+              <Icone nome="alerttri" tam={15} />
+              <span>
+                {certsAntigos === 1
+                  ? 'Este relatório usa 1 certificado antigo: o instrumento já tem um mais novo.'
+                  : `Este relatório usa ${certsAntigos} certificados antigos: os instrumentos já têm mais novos.`}
+              </span>
+              <button type="button" onClick={() => setModalCertificados(true)}>Ver certificados</button>
+            </div>
+          )}
+          {modalCertificados && !somenteLeitura && (
+            <ModalCertificadosRelatorio
+              tag={tag}
+              documentos={documentos}
+              snapshot={meta.certCalibracoes}
+              aoFechar={() => setModalCertificados(false)}
+              aoAplicar={aplicarCertificados}
+            />
+          )}
           {modalMedicoes && (
             <ModalMedicoes
               tag={tag}

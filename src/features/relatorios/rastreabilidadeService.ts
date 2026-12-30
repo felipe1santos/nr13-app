@@ -149,10 +149,13 @@ function ehLegadoSemPadrao(cal: PadraoNaCalibracao): boolean {
  * folha de ultrassom (padrão de ME) e calibração LEGADA, anterior à regra do
  * padrão exato. Calibração nova nunca entra aqui.
  */
-export function tiposPadraoDoRelatorio(documentos: string[]): TipoInstrumento[] {
+export function tiposPadraoDoRelatorio(
+  documentos: string[],
+  certCalibracoes?: Record<string, PadraoNaCalibracao>,
+): TipoInstrumento[] {
   const tipos = new Set<TipoInstrumento>();
   for (const doc of documentos) {
-    const cal = calibracaoDaFolha(doc);
+    const cal = calibracaoDaFolha(doc, certCalibracoes);
     if (cal) {
       if (ehLegadoSemPadrao(cal) && cal.tipo) tipos.add(tipoPadraoDoCertificado(cal.tipo));
     } else if (doc.split('?')[0] === 'ULTRASSOM.html') {
@@ -185,9 +188,12 @@ const tsCriadoEm = (r: Rastreabilidade): number => {
  * Certificados padrão a anexar no relatório: um por tipo presente nos documentos.
  * Duplicatas do mesmo tipo (registros antigos): vence quem tem PDF; empate, o mais recente.
  */
-export function rastreabilidadesParaRelatorio(documentos: string[]): Rastreabilidade[] {
-  const exatos = padroesExatosDoRelatorio(documentos);
-  const tipos = new Set(tiposPadraoDoRelatorio(documentos));
+export function rastreabilidadesParaRelatorio(
+  documentos: string[],
+  certCalibracoes?: Record<string, PadraoNaCalibracao>,
+): Rastreabilidade[] {
+  const exatos = padroesExatosDoRelatorio(documentos, certCalibracoes);
+  const tipos = new Set(tiposPadraoDoRelatorio(documentos, certCalibracoes));
   if (tipos.size === 0) return exatos;
   const porTipo = new Map<TipoInstrumento, Rastreabilidade>();
   for (const r of listarRastreabilidadesAtivas()) {

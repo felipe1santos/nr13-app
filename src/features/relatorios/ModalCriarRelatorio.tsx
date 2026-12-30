@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icone, type NomeIcone } from '../../components/Icone';
-import { definicaoDe } from '../calibracoes/instrumentos';
-import { contagemParaRelatorio, folhaDoRelatorio, listarCalibracoes } from '../calibracoes/calibracaoService';
-import type { DadosCalibracao } from '../calibracoes/tipos';
-import { listarLotes, salvarLote, type LoteCal } from '../calibracoes/componentesService';
+import { folhaDoRelatorio } from '../calibracoes/calibracaoService';
+import { salvarLote } from '../calibracoes/componentesService';
+import { itensCalibracaoDaTag } from './certificadosDoRelatorio';
 import { listarContainers } from '../inspecoes/inspecaoService';
 import { resumirContainer, rotuloConteudo, type ResumoContainer } from '../inspecoes/resumoContainer';
 import type { TipoEnsaio } from '../inspecoes/tipos';
@@ -85,18 +84,6 @@ const ICONE_ENSAIO: Record<TipoEnsaio, NomeIcone> = {
 /** A folha que traz a Verificação NR-13 da caldeira (ela não tem folha própria). */
 const FOLHA_VERIFICACAO_CALDEIRA = 'CALD-RELATORIO-INSPECAO.html';
 
-/** Item da seção de calibrações: um LOTE inteiro ou uma calibração avulsa antiga. */
-interface ItemCalibracao {
-  id: string;
-  rotulo: string;
-  certs: DadosCalibracao[];
-  lote?: LoteCal;
-}
-
-const tsDoId = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
-
-const contagemPorTipo = contagemParaRelatorio;
-
 export interface EscolhaCriacao {
   tipo: TipoInspecao;
   documentos: string[];
@@ -147,8 +134,8 @@ export default function ModalCriarRelatorio({ tag, resumo, aoVoltar, onClose, on
   const [marcados, setMarcados] = useState<string[]>(() => documentosPadraoParaContainer(folhasDoTipo, inicial));
   /** O usuário mexeu nas folhas à mão: trocar de inspeção não pode desfazer isso. */
   const [docsEditados, setDocsEditados] = useState(false);
-  // 23/11/2026 · as calibrações oferecidas (as 3 mais recentes, já oficiais)
-  // vêm MARCADAS: antes vinham desmarcadas e o relatório saía sem os
+  // 23/11/2026 · as calibrações ATUAIS (a mais nova de cada instrumento)
+  // vêm MARCADAS; as antigas aparecem desmarcadas: antes vinham desmarcadas e o relatório saía sem os
   // certificados de quem não marcava. Desmarcar continua livre.
   const [calibSelecionados, setCalibSelecionados] = useState<Set<string> | null>(null);
   const [containerId, setContainerId] = useState<string | null>(() => inicial?.id ?? null);
@@ -167,31 +154,9 @@ export default function ModalCriarRelatorio({ tag, resumo, aoVoltar, onClose, on
   const comDados = useMemo(() => folhasComDados(escolhido), [escolhido]);
   const verificacaoSalva = !!escolhido?.salvos.some((e) => e.ensaio === 'verificacao_caldeira');
 
-  const itensCalibracao = useMemo<ItemCalibracao[]>(() => {
-    if (!tag) return [];
-    const cals = listarCalibracoes(tag);
-    const doLote: ItemCalibracao[] = listarLotes(tag)
-      .map((lote) => ({ lote, certs: cals.filter((c) => c.loteId === lote.id) }))
-      .filter((x) => x.certs.length > 0)
-      .map(({ lote, certs }) => ({
-        id: lote.id,
-        rotulo: `${lote.descricao || `Lote de calibração — ${lote.criadoEm}`} (${contagemPorTipo(certs)})`,
-        certs,
-        lote,
-      }));
-    const avulsas: ItemCalibracao[] = cals
-      // Avulsa sem folha (terceiro, rascunho) não entra aqui: não viraria folha
-      // nenhuma — a de laboratório é citada no quadro 7.1.1.
-      .filter((c) => !c.loteId && folhaDoRelatorio(c) !== null)
-      .map((c) => ({
-        id: c.id,
-        rotulo: `${definicaoDe(c.tipo).curto} — ${c.nome} · ${c.numeroCertificado || 's/ nº'} (${c.dataCalibracao || c.criadoEm})`,
-        certs: [c],
-      }));
-    return [...doLote, ...avulsas].sort((a, b) => tsDoId(b.id) - tsDoId(a.id)).slice(0, 3);
-  }, [tag]);
+  const itensCalibracao = useMemo(() => itensCalibracaoDaTag(tag), [tag]);
   const calibMarcadas = useMemo(
-    () => calibSelecionados ?? new Set(itensCalibracao.map((i) => i.id)),
+    () => calibSelecionados ?? new Set(itensCalibracao.filter((i) => i.atual).map((i) => i.id)),
     [calibSelecionados, itensCalibracao],
   );
 
@@ -484,7 +449,7 @@ export default function ModalCriarRelatorio({ tag, resumo, aoVoltar, onClose, on
                         onChange={() => toggleCalib(i.id)}
                       />
                       <span className="wz-cert-txt">
-                        <span className="wz-cert-tipo">{i.lote ? 'Lote de calibração' : 'Calibração avulsa'}</span>
+                        <span className="wz-cert-tipo">{i.lote ? 'Lote de calibração' : 'Calibração avulsa'}{i.atual ? '' : ' · antiga, já há mais nova'}</span>
                         <span className="wz-cert-nome">{i.rotulo}</span>
                       </span>
                     </label>

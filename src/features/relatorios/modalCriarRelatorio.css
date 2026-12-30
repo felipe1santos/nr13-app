@@ -1183,3 +1183,7 @@
 
 /* 23/11/2026 · o assistente vai por portal ao <body>: fica acima da barra do topo. */
 .wz-overlay.modal-overlay { z-index: var(--z-modal-app, 4000); }
+/* Certificados em modal pequeno (duplicar, trocar no rascunho): a lista rola, os botões ficam. */
+.wz-certs-rola { max-height: min(320px, 42vh); overflow-y: auto; }
+.wz-certs-rola > .wz-cert { flex: none; }
+.wz-modal label.wz-cert { flex-direction: row; }

@@ -385,7 +385,7 @@ describe('a lista principal oferece o botão', () => {
     const v9 = readFileSync('src/features/relatorios/RelatoriosV9.tsx', 'utf8');
     expect(v9).toContain('title="Duplicar relatório"');
     expect(v9).toContain('<Icone nome="copy" tam={14} />');
-    expect(v9).toContain('duplicarRelatorio(duplicando.relatorioId, duplicando.tag)');
+    expect(v9).toContain('duplicarRelatorio(duplicando.relatorioId, duplicando.tag, Date.now(), certificados)');
     // O histórico por TAG usa a MESMA regra — não existe segunda duplicação.
     const legado = readFileSync('src/pages/Relatorios.tsx', 'utf8');
     expect(legado).toContain('await duplicarRelatorio(item.id, item.tagVaso)');

@@ -60,7 +60,8 @@ describe('gate · painel que grava refaz a prévia', () => {
     // A geração custa ~2 s num documento completo. Só o carimbo do painel
     // dispara; `versaoDados` segue apenas marcando a prévia como atrasada.
     expect(previa).toContain('const atrasada = versaoGerada !== null && versaoGerada !== versaoDados;');
-    expect((tela.match(/setAplicadoEm\(/g) ?? []).length).toBe(3);
+    // Medições, laudo, configurações e — 30/12/2026 — a troca de certificados.
+    expect((tela.match(/setAplicadoEm\(/g) ?? []).length).toBe(4);
   });
 });
 

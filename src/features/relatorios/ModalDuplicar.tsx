@@ -1,4 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Icone } from '../../components/Icone';
+import type { DadosCalibracao } from '../calibracoes/tipos';
+import ListaCertificados from './ListaCertificados';
+import { certificadosComFolha, sugestaoAtualizada } from './certificadosDoRelatorio';
+import { certificadosParaDuplicar } from './duplicarRelatorio';
 import './modalFinalizar.css';
 
 /**
@@ -11,17 +16,41 @@ import './modalFinalizar.css';
  */
 export default function ModalDuplicar({
   nome,
+  relatorioId,
+  tag,
   ocupado,
   erro,
   aoFechar,
   aoConfirmar,
 }: {
   nome: string;
+  relatorioId: string;
+  tag: string;
   ocupado: boolean;
   erro: string;
   aoFechar: () => void;
-  aoConfirmar: () => void;
+  /** `undefined` = manter os certificados do original. */
+  aoConfirmar: (certificados?: string[]) => void;
 }) {
+  const [dados, setDados] = useState<{ ids: string[]; cals: DadosCalibracao[] } | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [marcados, setMarcados] = useState<string[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    void certificadosParaDuplicar(relatorioId, tag)
+      .catch(() => null)
+      .then((d) => {
+        if (!vivo) return;
+        setDados(d);
+        if (d) setMarcados(sugestaoAtualizada(d.ids, d.cals));
+        setCarregando(false);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [relatorioId, tag]);
+  const trocados = dados ? dados.ids.filter((id) => !marcados.includes(id)).length : 0;
+  const escolhe = !!dados && certificadosComFolha(dados.cals).length > 0;
   return (
     <div
       className="fj-modal-overlay"
@@ -54,6 +83,19 @@ export default function ModalDuplicar({
             </div>
           </div>
 
+          {escolhe && (
+            <div className="mf-secao">
+              <h3>Certificados de calibração da cópia</h3>
+              {trocados > 0 && (
+                <p className="mf-nota" role="status">
+                  {trocados} certificado{trocados > 1 ? 's' : ''} do original {trocados > 1 ? 'ficam' : 'fica'} de fora da cópia.
+                  O mais novo de cada instrumento já vem marcado; confira antes de duplicar.
+                </p>
+              )}
+              <ListaCertificados cals={dados.cals} marcados={marcados} desabilitado={ocupado} aoMudar={setMarcados} />
+            </div>
+          )}
+
           {erro && (
             <div className="mf-erro" role="alert">
               {erro}
@@ -65,8 +107,8 @@ export default function ModalDuplicar({
           <button type="button" className="fj-btn fj-btn-ghost" onClick={aoFechar} disabled={ocupado}>
             Cancelar
           </button>
-          <button type="button" className="fj-btn fj-btn-primary" onClick={aoConfirmar} disabled={ocupado}>
-            {ocupado ? 'Duplicando…' : 'Duplicar'}
+          <button type="button" className="fj-btn fj-btn-primary" onClick={() => aoConfirmar(escolhe ? marcados : undefined)} disabled={ocupado || carregando}>
+            {ocupado ? 'Duplicando…' : carregando ? 'Carregando…' : 'Duplicar'}
           </button>
         </div>
       </div>
