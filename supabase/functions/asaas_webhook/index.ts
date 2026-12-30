@@ -22,7 +22,7 @@
 //   (o Asaas reenvia). Repetido → 200 sem efeito.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { AsaasHttp, lerAsaas } from '../_shared/asaasApi.ts';
-import { STATUS_PAGO, acessoFixo, afetaConta, linhaPagamento, maior, novaValidade, somarCiclo, statusPagamento, type CobrancaAsaas } from '../_shared/asaasRegras.ts';
+import { STATUS_PAGO, acessoFixo, afetaConta, estadoDaAssinatura, linhaPagamento, maior, novaValidade, somarCiclo, statusPagamento, type CobrancaAsaas } from '../_shared/asaasRegras.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -136,6 +136,22 @@ Deno.serve(async (req) => {
       if (!mexeNaConta) {
         await admin.from('asaas_assinaturas').update({ status: 'cancelada', atualizado_em: agoraIso }).eq('id', ass.id);
         await marcar('estornado: assinatura fora de vigor, conta mantida');
+        return resp({ ok: true });
+      }
+      // Cobrança duplicada devolvida: se outra paga ainda cobre o período, o acesso segue por ela.
+      const [sub, lista] = await Promise.all([
+        lerAsaas<{ status?: string; deleted?: boolean; nextDueDate?: string }>(`/subscriptions/${encodeURIComponent(assinaturaId)}`),
+        lerAsaas<{ data?: CobrancaAsaas[] }>(`/subscriptions/${encodeURIComponent(assinaturaId)}/payments?limit=100`),
+      ]);
+      const resta = estadoDaAssinatura(sub, lista.data ?? [], ass.plano);
+      if (resta.ate && futuro(resta.ate) && org.assinatura_ate) {
+        const { error } = await admin.from('profiles').update({
+          assinatura_status: resta.status === 'cancelada' ? 'cancelada_no_prazo' : resta.status === 'atrasada' ? 'graca' : 'ativa',
+          assinatura_ate: resta.ate, acesso_expira_em: resta.ate,
+        }).eq('id', ass.profile_id);
+        if (error) throw new Error(`atualizar conta: ${error.message}`);
+        await admin.from('asaas_assinaturas').update({ status: resta.status, proximo_vencimento: resta.proximo, atualizado_em: agoraIso }).eq('id', ass.id);
+        await marcar('estornado: outra cobrança paga cobre o período');
         return resp({ ok: true });
       }
       const { error } = await admin.from('profiles').update({

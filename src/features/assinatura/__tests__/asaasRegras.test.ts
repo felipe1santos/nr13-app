@@ -32,6 +32,11 @@ describe('estado da assinatura no Asaas', () => {
   it('cancelada: vale até o fim do período pago, sem carência', () => {
     expect(estadoDaAssinatura({ deleted: true }, [cob('2026-10-21')], 'mensal')).toMatchObject({ status: 'cancelada', ate: '2026-11-22T02:59:00.000Z' });
   });
+  it('estorno de cobrança duplicada não cancela a assinatura paga (caso JVM)', () => {
+    const e = estadoDaAssinatura({ status: 'ACTIVE', nextDueDate: '2027-12-25' }, [cob('2026-10-25'), cob('2026-12-25', 'REFUNDED')], 'anual');
+    expect(e).toMatchObject({ status: 'ativa', proximo: '2027-12-25', ate: '2027-12-31T02:59:00.000Z' });
+    expect(estadoDaAssinatura({ status: 'ACTIVE' }, [cob('2026-12-25', 'REFUNDED')], 'anual')).toMatchObject({ status: 'cancelada', ate: null });
+  });
   it('nunca paga não dá data nenhuma', () => {
     expect(estadoDaAssinatura({ status: 'ACTIVE' }, [cob('2026-12-24', 'PENDING')], 'mensal')).toMatchObject({ status: 'aguardando', ate: null });
   });

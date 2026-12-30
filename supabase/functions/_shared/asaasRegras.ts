@@ -99,9 +99,10 @@ export function estadoDaAssinatura(
   const ultimaPaga = pagas[pagas.length - 1] ?? null;
   const encerrada = !!sub.deleted || sub.status === 'INACTIVE' || sub.status === 'EXPIRED';
   const fimPago = ultimaPaga ? somarCiclo(ultimaPaga.dueDate, plano) : null;
-  const ultimoEstorno = vivas.filter((c) => STATUS_ESTORNO.includes(c.status)).sort(porData).pop();
-  if (ultimoEstorno && (!ultimaPaga || ultimoEstorno.dueDate > ultimaPaga.dueDate)) {
-    return { status: 'cancelada', proximo: null, ate: ultimaPaga ? fimDoDia(fimPago!, 0) : null, ultimaPaga };
+  // Estorno anula SÓ a cobrança estornada (ela sai de `pagas`): devolver uma cobrança duplicada não
+  // cancela a assinatura que outra cobrança paga ainda cobre. Sem nenhuma paga, acabou.
+  if (!ultimaPaga && vivas.some((c) => STATUS_ESTORNO.includes(c.status))) {
+    return { status: 'cancelada', proximo: null, ate: null, ultimaPaga };
   }
   if (encerrada) return { status: 'cancelada', proximo: null, ate: fimPago ? fimDoDia(fimPago, 0) : null, ultimaPaga };
   const proximo = abertas[0]?.dueDate ?? sub.nextDueDate ?? fimPago;
