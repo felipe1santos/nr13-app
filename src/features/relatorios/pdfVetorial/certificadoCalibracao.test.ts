@@ -221,6 +221,8 @@ describe('A · todos os campos do registro saem no documento', () => {
     const texto = compacto(paginas.join(' '));
     for (const [campo, valor] of Object.entries(camposSemanticos(modeloCertificado(cal, EMPRESA)))) {
       if (valor === '') continue;
+      // Linha SEM ponto não sai mais como `----` (31/12/2026): só as medidas.
+      if (/^(crescente|decrescente)\./.test(campo) && valor === '----') continue;
       expect(texto, `campo ${campo} = "${valor}"`).toContain(compacto(valor));
     }
   });
@@ -307,8 +309,10 @@ describe('C · texto longo quebra linha e página sem cortar nem sobrepor', () =
     const { r, paginas } = await gerar(manometro({ textoMotivo: LONGO }));
     expect(r.paginas).toBeGreaterThan(1);
     geometriaOk(r);
-    const tudo = compacto(paginas.join(' '));
-    for (let i = 1; i <= 45; i++) expect(tudo).toContain(compacto(`observação técnica número ${i} registrada`));
+    // Palavra a palavra: a virada de folha pode cair no meio de uma frase, com o rodapé entre as metades.
+    const palavras = paginas.join(' ').split(/\s+/);
+    for (const w of ['observação', 'técnica', 'número', 'registrada', 'responsável;']) expect(palavras.filter((x) => x === w), w).toHaveLength(45);
+    for (let i = 1; i <= 45; i++) expect(palavras).toContain(String(i));
     // o responsável aparece UMA vez, depois do começo da conclusão
     expect(paginas.join(' ').split(ROTULO_RESPONSAVEL)).toHaveLength(2);
   });
@@ -373,13 +377,14 @@ describe('E · logo raster no cabeçalho, sem esticar e sem repetir bytes', () =
 // ── F · tabela ───────────────────────────────────────────────────────────────
 
 describe('F · tabelas em vetor: texto na ordem das linhas', () => {
-  it('as duas tabelas de resultados saem linha a linha, lado a lado', async () => {
+  it('os dois sentidos saem na mesma linha do ponto', async () => {
     const { paginas } = await gerar(manometro());
     const t = normal(paginas[0]);
     expect(t).toContain('SENTIDO CRESCENTE (bar) SENTIDO DECRESCENTE (bar)');
-    expect(t).toContain('VALOR CONVENCIONAL VALOR NOMINAL ERRO VALOR CONVENCIONAL VALOR NOMINAL ERRO');
-    expect(t).toContain('0,00 0,05 0,05 16,00 16,10 0,10');
-    expect(t).toContain('16,00 16,05 0,05 0,00 0,10 0,10');
+    // 31/12/2026 · uma linha por PONTO: o decrescente (gravado de 16 a 0) casa pelo valor.
+    expect(t).toContain('VALOR CONVENCIONAL VALOR NOMINAL ERRO VALOR NOMINAL ERRO');
+    expect(t).toContain('0,00 0,05 0,05 0,10 0,10');
+    expect(t).toContain('16,00 16,05 0,05 16,10 0,10');
     expect(t).toContain('Incerteza de Medição: 0,021 | Coeficiente k: 2,01');
   });
 
@@ -502,7 +507,8 @@ describe('H · paridade semântica com o template (mesma massa)', () => {
         expect(pdf, `PDF ${tipo} não tem "${f}"`).toContain(compacto(f));
       }
       expect(pdf).toContain(compacto(tipo === 'psv' ? TITULOS.psv : TITULOS.manometro));
-      expect(html).toContain(tipo === 'psv' ? TITULOS.psv : TITULOS.manometro);
+      // O template escrevia "MANOMETRO" sem acento; o vetorial corrige (31/12/2026).
+      expect(html).toContain((tipo === 'psv' ? TITULOS.psv : TITULOS.manometro).replace('Ô', 'O'));
     }
   });
 
@@ -562,5 +568,35 @@ describe('M · o PDF é vetorial: texto, fontes embutidas, imagens só onde são
     const a = await gerar(manometro());
     const b = await gerar(manometro());
     expect(Buffer.from(a.r.bytes).equals(Buffer.from(b.r.bytes))).toBe(true);
+  });
+});
+
+// ── N · gráficos e números calculados (31/12/2026) ───────────────────────────
+
+describe('N · quadro calculado das leituras, nunca inventado', () => {
+  it('manômetro com 6 pontos e todos os campos cabe em UMA folha, com os dois gráficos', async () => {
+    const p = [0, 3, 6, 9, 12, 16].map((x) => ({ vc: `${x},00`, vi: `${x},05`, erro: '-0,05' }));
+    const { r, paginas } = await gerar(manometro({ crescente: p, decrescente: p, classe: 'A1', valorDivisao: '0,2', resolucao: '0,1' }));
+    expect(r.paginas).toBe(1);
+    geometriaOk(r);
+    const t = normal(paginas[0]);
+    for (const x of ['Curva de calibração', 'Erro em cada ponto', 'ERRO FIDUCIAL', 'HISTERESE', 'CLASSE DE EXATIDÃO', '0,2 bar', 'RESULTADO', 'da faixa 0 a 16 bar']) expect(t).toContain(x);
+  });
+  it('sem leitura numérica, os quadros não saem; campos opcionais ausentes também não', async () => {
+    const t = normal((await gerar(manometro({ crescente: [], decrescente: [] }))).paginas.join(' '));
+    for (const x of ['Curva de calibração', 'ERRO FIDUCIAL', 'HISTERESE', 'CLASSE DE EXATIDÃO', 'RESOLUÇÃO']) expect(t).not.toContain(x);
+  });
+  it('sentidos com pontos diferentes: as duas tabelas saem como gravadas, e o quadro embaixo', async () => {
+    const { r, paginas } = await gerar(manometro({ decrescente: [{ vc: '10,00', vi: '10,30', erro: '-0,30' }, { vc: '2,00', vi: '2,10', erro: '-0,10' }] as never }));
+    geometriaOk(r);
+    const t = normal(paginas.join(' '));
+    expect(t).toContain('0,00 0,05 0,05 10,00 10,30 -0,30');
+    expect(t).toContain('exige os dois sentidos');
+  });
+  it('PSV: desvio da abertura e diferencial de fechamento; sem número, sem quadro', async () => {
+    const t = normal((await gerar(psv())).paginas[0]);
+    expect(t).toContain('+4,89%');
+    expect(t).toContain('3,89%');
+    expect(normal((await gerar(psv({ pressaoAbertura: '' }))).paginas[0])).not.toContain('DESVIO DA ABERTURA');
   });
 });

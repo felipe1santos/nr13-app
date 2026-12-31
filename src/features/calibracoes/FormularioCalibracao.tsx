@@ -201,6 +201,9 @@ export default function FormularioCalibracao({
             ['Série / lote', form.serie],
             ['Faixa / referência', form.referencia],
             ['Unidade', form.unidade],
+            ...([['Classe de exatidão', form.classe], ['Valor de uma divisão', form.valorDivisao], ['Resolução', form.resolucao]] as const).flatMap(
+              ([r, v]) => (v ? [[r, v]] : []),
+            ),
             // 24/11/2026 · pressostato/termostato: o LOCAL / TAG do instrumento.
             ...(ehChaveamento(form.tipo) ? [['Local / TAG do instrumento', form.localInstrumento ?? '']] : []),
             ['Cliente', form.empresa],

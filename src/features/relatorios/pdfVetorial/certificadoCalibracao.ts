@@ -5,6 +5,17 @@ import { imagemEncaixada } from './primitivas';
 import { ITENS_INSPECAO_PRESSOSTATO, type DadosCalibracaoInterna, type LinhaResultado } from '../../calibracoes/tipos';
 import { ehChaveamento, type ModeloInterno } from '../../calibracoes/instrumentos';
 import { diferencialDoCertificado, veffParaDocumento } from '../../calibracoes/metrologiaChaveamento';
+import {
+  fmtBr,
+  fmtCurto,
+  metrologiaPontos,
+  metrologiaPsv,
+  numeroLido,
+  parearSentidos,
+  textoCurva,
+  type MetrologiaPontos,
+} from '../../calibracoes/metrologiaCertificado';
+import { COR_GRAFICO, graficoAtuacao, graficoCurva, graficoErros, graficoRegua, type Quadro } from './graficosCertificado';
 
 /**
  * Fase 7 · o CERTIFICADO INTERNO DE CALIBRAÇÃO em vetor.
@@ -37,6 +48,13 @@ import { diferencialDoCertificado, veffParaDocumento } from '../../calibracoes/m
  *   rascunho.
  * - Não converte registro legado (sem `status`): esse continua pelo template,
  *   como sempre abriu.
+ *
+ * ## 31/12/2026 · visual e gráficos (pedido do dono)
+ *
+ * Resultado em destaque no topo, dados em fichas (rótulo discreto, valor forte), uma tabela só por
+ * ponto e, ao lado, curva de calibração, erro por ponto e os números calculados das leituras
+ * (`metrologiaCertificado.ts`). Os textos fixos e todos os campos continuam os mesmos; sem leitura
+ * numérica, os quadros calculados não saem. Certificado já EMITIDO é o seu arquivo: não muda.
  *
  * ## Paginação
  *
@@ -144,6 +162,8 @@ export interface ModeloCertificado {
      * termostato (o modelo do engenheiro). `null` = a coluna não existe.
      */
     local: string | null;
+    /** Só os informados no cadastro do instrumento (classe, divisão, resolução). */
+    extras: { rotulo: string; valor: string }[];
   };
   procedimento: string;
   ambiente: { temperatura: string; umidade: string; local: string };
@@ -162,7 +182,7 @@ export interface ModeloCertificado {
 // ── Textos FIXOS do template (copiados, não reescritos) ─────────────────────
 
 export const TITULOS = {
-  manometro: 'CERTIFICADO DE CALIBRAÇÃO MANOMETRO',
+  manometro: 'CERTIFICADO DE CALIBRAÇÃO MANÔMETRO',
   psv: 'CERTIFICADO DE CALIBRAÇÃO PSV',
   pressostato: 'CERTIFICADO DE CALIBRAÇÃO PRESSOSTATO',
   termostato: 'CERTIFICADO DE CALIBRAÇÃO TERMOSTATO',
@@ -383,6 +403,15 @@ export function modeloCertificado(
       dataCalibracao: v(c.dataCalibracao, DATA_VAZIA),
       dataProxima: v(c.dataProxCalibracao, DATA_VAZIA),
       local: ehChaveamento(c.tipo) ? v((c as { localInstrumento?: string }).localInstrumento) : null,
+      extras: [
+        ['CLASSE DE EXATIDÃO', c.classe, ''],
+        ['VALOR DE UMA DIVISÃO', c.valorDivisao, c.unidade],
+        ['RESOLUÇÃO', c.resolucao, c.unidade],
+      ].flatMap(([rot, val, un]) => {
+        const t = (val ?? '').trim();
+        // A unidade é a do instrumento; só completa quando o texto é um número puro.
+        return t ? [{ rotulo: rot as string, valor: un && numeroLido(t) !== null ? `${t} ${un}` : t }] : [];
+      }),
     },
     procedimento: TEXTO_PROCEDIMENTO,
     ambiente: { temperatura: v(c.tempAr), umidade: v(c.umidade), local: v(c.local) },
@@ -428,6 +457,7 @@ export function camposSemanticos(m: ModeloCertificado): Record<string, string> {
     'item.dataCalibracao': m.item.dataCalibracao,
     'item.dataProxima': m.item.dataProxima,
     ...(m.item.local !== null ? { 'item.local': m.item.local } : {}),
+    ...Object.fromEntries(m.item.extras.map((e) => [`item.${e.rotulo}`, e.valor])),
     'ambiente.temperatura': m.ambiente.temperatura,
     'ambiente.umidade': m.ambiente.umidade,
     'ambiente.local': m.ambiente.local,
@@ -497,48 +527,47 @@ const pt = (px: number) => px * 0.75;
 const FOLHA = { largura: 210, altura: 297 } as const;
 const MARGEM_X = 15;
 const LARGURA = FOLHA.largura - 2 * MARGEM_X;
-/** `.page { padding-top: 15mm }` — 10mm quando o bloco do responsável existe (`body.com-resp`). */
-const TOPO = { normal: 15, comResponsavel: 10 } as const;
+const TOPO = 8;
 /** `.pgr-footer-new { bottom: 12mm }`. */
-const RODAPE_BAIXO = 12;
+const RODAPE_BAIXO = 8;
 /** A folga mínima entre o último conteúdo e o rodapé (`caberNaFolha`: 6 mm). */
-const FOLGA_RODAPE = 6;
+const FOLGA_RODAPE = 3;
 const ENTRELINHA = 1.3;
 
 export const COR_CERT = {
-  texto: '#111827',
-  valor: '#0033a2',
-  fundoSecao: '#eff0f1',
-  bordaSecao: '#f1f1f1',
-  bordaTabela: '#000000',
-  gradeTabela: '#eaeef2',
-  fundoTituloResultado: '#e5e7eb',
-  bordaPadrao: '#d1d5db',
-  rotuloPadrao: '#6b7280',
-  bordaBloco: '#bfbfbf',
-  aprovado: '#008000',
-  reprovado: '#ff0000',
-  semConclusao: '#9ca3af',
-  falta: '#b91c1c',
-  rotuloResponsavel: '#374151',
+  texto: '#1F2937',
+  tinta: '#14213D',
+  valor: '#14213D',
+  destaque: '#0C4F9B',
+  rotulo: '#5B6678',
+  linha: '#D9E0EA',
+  fundoSuave: '#F3F6FA',
+  fundoTituloResultado: '#E7EFF8',
+  aprovado: '#0A7A33',
+  fundoAprovado: '#E3F6EA',
+  reprovado: '#B91C1C',
+  fundoReprovado: '#FDE8E8',
+  semConclusao: '#6B7280',
+  falta: '#B91C1C',
   // `rgba(185, 28, 28, .16)` do template: a cor aqui, a opacidade no GState.
   rascunho: '#b91c1c',
 } as const;
 
 const F = {
-  corpo: pt(11),
-  rotulo: pt(9),
-  titulo: pt(14),
-  infoRotulo: pt(10),
-  infoValor: pt(12),
-  secao: pt(11),
-  nota: pt(9),
-  respNome: pt(10),
-  resp: pt(9),
-  respRotulo: pt(8.5),
-  rodape: pt(11),
+  corpo: 8.3,
+  valorFicha: 9,
+  rotulo: 6.3,
+  titulo: 14,
+  infoRotulo: 6.8,
+  infoValor: 11,
+  secao: 8.8,
+  nota: 6.6,
+  respNome: 9,
+  resp: 7.3,
+  respRotulo: 6.5,
+  rodape: 7.6,
   rascunho: pt(46),
-  pagina: pt(9),
+  pagina: 7,
 } as const;
 
 const passo = (tamanho: number, fator = ENTRELINHA) => alturaLinha(tamanho, fator);
@@ -682,7 +711,6 @@ interface Celula {
   /** Imagem à esquerda do texto (selo do Inmetro), com a altura em mm. */
   imagem?: { dataUrl: string | null; altura: number; largura: number };
   pad?: { x: number; y: number };
-  borda?: string;
 }
 
 interface LinhaTabela {
@@ -708,7 +736,7 @@ class Desenhista {
     this.pdf = pdf;
     this.m = m;
     this.img = img;
-    this.topo = m.responsavel ? TOPO.comResponsavel : TOPO.normal;
+    this.topo = TOPO;
     this.topoRodape = FOLHA.altura - RODAPE_BAIXO - alturaRodape(m.rodape.length);
     this.limite = this.topoRodape - FOLGA_RODAPE;
   }
@@ -738,79 +766,130 @@ class Desenhista {
     this.fundo[this.pagina - 1] = Math.max(this.fundo[this.pagina - 1] ?? 0, this.y);
   }
 
-  /** `.header-table`: logo | título | nº e data — em toda folha. */
+  /** Logo · título · nº e emissão, sobre um fio forte — em toda folha. */
   private cabecalho(): void {
     const { pdf, m } = this;
     const x = MARGEM_X;
     const y = this.y;
-    const larg = [LARGURA * 0.25, LARGURA * 0.5, LARGURA * 0.25];
     const alt = ALTURA_CABECALHO - MARGEM_CABECALHO;
-    pdf.setDrawColor(COR_CERT.texto);
-    pdf.setLineWidth(PX);
-    let cx = x;
-    for (const w of larg) {
-      pdf.rect(cx, y, w, alt);
-      cx += w;
-    }
-    // Logo: quadro de 75px de altura máxima dentro da célula, centralizada.
+    // A caixa tem a proporção da logo: ela encosta na margem, seja quadrada ou comprida.
+    let wLogo = 0;
     if (this.img.logo) {
-      const padX = 8 * PX;
-      const altLogo = Math.min(75 * PX, alt - 8 * PX);
-      imagemEncaixada(pdf, this.img.logo, { x: x + padX, y: y + (alt - altLogo) / 2, largura: larg[0] - 2 * padX, altura: altLogo });
+      const p = pdf.getImageProperties(this.img.logo);
+      wLogo = Math.min(42, (alt - 3) * (p.width / p.height));
     }
-    // Título: 14px, negrito, maiúsculas, centralizado.
-    const linhasTitulo = quebrarRico(pdf, [{ texto: m.titulo, negrito: true }], larg[1] - 16 * PX, F.titulo);
-    const altTitulo = linhasTitulo.length * passo(F.titulo, 1.2);
-    let base = y + (alt - altTitulo) / 2 + passo(F.titulo, 1.2) * 0.78;
-    for (const l of linhasTitulo) {
-      desenharLinhaRica(pdf, l, x + larg[0] + 8 * PX, base, F.titulo, 'center', larg[1] - 16 * PX, COR_CERT.texto);
-      base += passo(F.titulo, 1.2);
+    const wInfo = 46;
+    if (this.img.logo) imagemEncaixada(pdf, this.img.logo, { x, y, largura: wLogo, altura: alt - 3 });
+    const xt = x + (this.img.logo ? wLogo + 5 : 0);
+    const wt = LARGURA - (xt - x) - wInfo - 4;
+    const ls = quebrarRico(pdf, [{ texto: m.titulo, negrito: true, cor: COR_CERT.tinta }], wt, F.titulo);
+    const h = passo(F.titulo, 1.12);
+    let base = y + (alt - 3 - ls.length * h) / 2 + h * 0.78;
+    for (const l of ls) {
+      desenharLinhaRica(pdf, l, xt, base, F.titulo, 'left', wt, COR_CERT.tinta);
+      base += h;
     }
-    // Nº e data de emissão.
-    const xi = x + larg[0] + larg[1] + 15 * PX;
-    const wi = larg[2] - 15 * PX - 8 * PX;
-    // `.info-label` (10px) · `.info-value` (12px, negrito, azul, margem 2px
-    // acima e 4px abaixo) — duas vezes, centralizados na altura da célula.
-    const blocos: { t: string; tam: number; neg: boolean; cor: string; antes: number; depois: number }[] = [
-      { t: 'Certificado nº.', tam: F.infoRotulo, neg: false, cor: COR_CERT.texto, antes: 0, depois: 0 },
-      { t: m.numero, tam: F.infoValor, neg: true, cor: COR_CERT.valor, antes: 2 * PX, depois: 4 * PX },
-      { t: 'Data de Emissão:', tam: F.infoRotulo, neg: false, cor: COR_CERT.texto, antes: 0, depois: 0 },
-      { t: m.dataEmissao, tam: F.infoValor, neg: true, cor: COR_CERT.valor, antes: 2 * PX, depois: 0 },
-    ];
-    const altInfo = blocos.reduce((s, b) => s + b.antes + passo(b.tam) + b.depois, 0);
-    let yi = y + (alt - altInfo) / 2;
-    for (const b of blocos) {
-      yi += b.antes;
-      pdf.setFont(FAMILIA, b.neg ? 'bold' : 'normal');
-      pdf.setFontSize(b.tam);
-      pdf.setTextColor(b.cor);
-      // Uma linha só, como a célula do template: nº longo encolhe até caber.
-      let tam = b.tam;
-      while (tam > 5 && pdf.getTextWidth(b.t) > wi) pdf.setFontSize((tam -= 0.25));
-      pdf.text(b.t, xi, yi + passo(b.tam) * 0.78);
-      yi += passo(b.tam) + b.depois;
-    }
+    const xd = x + LARGURA;
+    const direita = (t: string, yy: number, tam: number, negrito: boolean, cor: string) => {
+      pdf.setFont(FAMILIA, negrito ? 'bold' : 'normal');
+      pdf.setFontSize(tam);
+      pdf.setTextColor(cor);
+      // Uma linha só: nº longo encolhe até caber.
+      let atual = tam;
+      while (atual > 5 && pdf.getTextWidth(t) > wInfo) pdf.setFontSize((atual -= 0.25));
+      pdf.text(t, xd, yy, { align: 'right' });
+    };
+    direita('Certificado nº.', y + 3, F.infoRotulo, false, COR_CERT.rotulo);
+    direita(m.numero, y + 7.6, F.infoValor, true, COR_CERT.destaque);
+    direita('Data de Emissão:', y + 11.6, F.infoRotulo, false, COR_CERT.rotulo);
+    direita(m.dataEmissao, y + 15.4, 9, true, COR_CERT.tinta);
+    pdf.setFillColor(COR_CERT.tinta);
+    pdf.rect(x, y + alt - 0.7, LARGURA, 0.7, 'F');
+    pdf.setFillColor(COR_CERT.destaque);
+    pdf.rect(x, y + alt - 0.7, 38, 0.7, 'F');
     this.y = y + ALTURA_CABECALHO;
   }
 
-  /** `.section-title`. */
-  secao(texto: string, largura = LARGURA, x = MARGEM_X, espacoAntes = 4 * PX): number {
-    const { pdf } = this;
-    const alt = passo(F.secao) + 2 * 3 * PX;
-    const y = this.y + espacoAntes;
-    pdf.setFillColor(COR_CERT.fundoSecao);
-    pdf.setDrawColor(COR_CERT.bordaSecao);
-    pdf.setLineWidth(PX);
-    pdf.rect(x, y, largura, alt, 'FD');
+  /** A faixa do topo: quando foi calibrado, até quando vale e o RESULTADO — o que se procura primeiro. */
+  resumo(): void {
+    const { pdf, m } = this;
+    const alt = 11.8;
+    const y = this.y;
+    const wRes = 46;
+    pdf.setFillColor(COR_CERT.fundoSuave);
+    pdf.roundedRect(MARGEM_X, y, LARGURA, alt, 1.5, 1.5, 'F');
+    const col = (LARGURA - wRes) / 2;
+    [
+      ['DATA DA CALIBRAÇÃO', m.item.dataCalibracao],
+      ['DATA DA PRÓXIMA CALIBRAÇÃO', m.item.dataProxima],
+    ].forEach(([rot, val], i) => {
+      const x = MARGEM_X + 4 + i * col;
+      pdf.setFont(FAMILIA, 'bold');
+      pdf.setFontSize(F.rotulo);
+      pdf.setTextColor(COR_CERT.rotulo);
+      pdf.text(rot, x, y + 4.4);
+      pdf.setFontSize(12);
+      pdf.setTextColor(COR_CERT.tinta);
+      let tam = 12;
+      while (tam > 6 && pdf.getTextWidth(val) > col - 6) pdf.setFontSize((tam -= 0.5));
+      pdf.text(val, x, y + 9.6);
+    });
+    const st = m.conclusao.status;
+    const [cor, fundo] =
+      st === 'APROVADO' ? [COR_CERT.aprovado, COR_CERT.fundoAprovado] : st === 'REPROVADO' ? [COR_CERT.reprovado, COR_CERT.fundoReprovado] : [COR_CERT.semConclusao, '#E9ECF1'];
+    const xr = MARGEM_X + LARGURA - wRes;
+    pdf.setFillColor(fundo);
+    pdf.roundedRect(xr, y, wRes, alt, 1.5, 1.5, 'F');
     pdf.setFont(FAMILIA, 'bold');
-    pdf.setFontSize(F.secao);
-    pdf.setTextColor(COR_CERT.texto);
-    pdf.text(texto.toUpperCase(), x + 6 * PX, y + 3 * PX + passo(F.secao) * 0.78);
-    return y + alt + 2 * PX;
+    pdf.setTextColor(cor);
+    pdf.setFontSize(F.rotulo);
+    pdf.text('RESULTADO', xr + wRes / 2, y + 4.4, { align: 'center' });
+    pdf.setFontSize(13);
+    pdf.text(st, xr + wRes / 2, y + 9.8, { align: 'center' });
+    this.y = y + alt;
+    this.marcarFundo();
   }
 
-  alturaSecao(espacoAntes = 4 * PX): number {
-    return espacoAntes + passo(F.secao) + 2 * 3 * PX + 2 * PX;
+  /** Um número calculado: rótulo, valor grande, de onde veio. */
+  indicador(q: Quadro, rot: string, val: string, nota: string): void {
+    const { pdf } = this;
+    pdf.setFillColor(COR_CERT.fundoSuave);
+    pdf.roundedRect(q.x, q.y, q.largura, q.altura, 1.2, 1.2, 'F');
+    const linha = (t: string, yy: number, tam: number, negrito: boolean, cor: string) => {
+      pdf.setFont(FAMILIA, negrito ? 'bold' : 'normal');
+      pdf.setFontSize(tam);
+      pdf.setTextColor(cor);
+      let atual = tam;
+      while (atual > 5 && pdf.getTextWidth(t) > q.largura - 4) pdf.setFontSize((atual -= 0.25));
+      pdf.text(t, q.x + 2, yy);
+    };
+    linha(rot, q.y + 3.3, F.rotulo, true, COR_CERT.rotulo);
+    linha(val, q.y + 7.7, 11, true, COR_CERT.destaque);
+    linha(nota, q.y + 10.7, 6.2, false, COR_CERT.rotulo);
+  }
+
+  /** Título de seção: número em destaque, título e um fio até a margem. */
+  secao(texto: string, largura = LARGURA, x = MARGEM_X, espacoAntes = ANTES_SECAO): number {
+    const { pdf } = this;
+    const y = this.y + espacoAntes;
+    const base = y + 3.4;
+    const [, num, titulo] = /^(\d+\.)\s*(.*)$/.exec(texto) ?? [null, '', texto];
+    pdf.setFont(FAMILIA, 'bold');
+    pdf.setFontSize(F.secao);
+    pdf.setTextColor(COR_CERT.destaque);
+    pdf.text(num, x, base);
+    const xt = x + (num ? pdf.getTextWidth(num) + 1.2 : 0);
+    pdf.setTextColor(COR_CERT.tinta);
+    pdf.text(titulo.toUpperCase(), xt, base);
+    const fim = xt + pdf.getTextWidth(titulo.toUpperCase()) + 2.5;
+    pdf.setDrawColor(COR_CERT.linha);
+    pdf.setLineWidth(0.25);
+    if (fim < x + largura) pdf.line(fim, base - 1.1, x + largura, base - 1.1);
+    return y + ALTURA_SECAO;
+  }
+
+  alturaSecao(espacoAntes = ANTES_SECAO): number {
+    return espacoAntes + ALTURA_SECAO;
   }
 
   // ── Tabela: mede, quebra por linha, repete o cabeçalho ──
@@ -841,10 +920,14 @@ class Desenhista {
   private desenharCelula(c: Celula, x: number, y: number, largura: number, altura: number, grade: string): void {
     const { pdf } = this;
     const pad = c.pad ?? { x: 4 * PX, y: 2 * PX };
-    pdf.setLineWidth(PX);
-    pdf.setDrawColor(c.borda ?? grade);
-    pdf.setFillColor(c.fundo ?? '#ffffff');
-    pdf.rect(x, y, largura, altura, 'FD');
+    // Sem grade: fundo só onde há, e um fio embaixo da linha.
+    if (c.fundo) {
+      pdf.setFillColor(c.fundo);
+      pdf.rect(x, y, largura, altura, 'F');
+    }
+    pdf.setLineWidth(0.2);
+    pdf.setDrawColor(grade);
+    pdf.line(x, y + altura, x + largura, y + altura);
     let xt = x + pad.x;
     let larguraTexto = largura - 2 * pad.x;
     if (c.imagem) {
@@ -878,37 +961,20 @@ class Desenhista {
 
   /**
    * Uma tabela (ou várias LADO A LADO, como as duas de resultados do
-   * manômetro): `blocos` são as faixas de colunas que ganham a borda externa
-   * preta do `.content-table`; o vão entre elas é coluna sem desenho.
+   * manômetro): `vaos` são as colunas sem desenho entre elas.
    */
   tabela(opcoes: {
     colunas: number[];
     linhas: LinhaTabela[];
     x?: number;
-    blocos?: [number, number][];
     vaos?: number[];
-    grade?: string;
-    bordaExterna?: string;
     depois?: number;
   }): void {
-    const { pdf } = this;
     const x0 = opcoes.x ?? MARGEM_X;
     const larguras = opcoes.colunas;
-    const grade = opcoes.grade ?? COR_CERT.gradeTabela;
-    const blocos = opcoes.blocos ?? [[0, larguras.length - 1]];
+    const grade = COR_CERT.linha;
     const vaos = new Set(opcoes.vaos ?? []);
     const cabecalhos = opcoes.linhas.filter((l) => l.cabecalho);
-    let inicioSegmento = this.y;
-
-    const fecharSegmento = () => {
-      pdf.setDrawColor(opcoes.bordaExterna ?? COR_CERT.bordaTabela);
-      pdf.setLineWidth(PX);
-      for (const [a, b] of blocos) {
-        const xa = x0 + larguras.slice(0, a).reduce((s, w) => s + w, 0);
-        const w = larguras.slice(a, b + 1).reduce((s, v2) => s + v2, 0);
-        pdf.rect(xa, inicioSegmento, w, this.y - inicioSegmento);
-      }
-    };
 
     const desenharLinha = (l: LinhaTabela) => {
       const alt = this.alturaLinha(l, larguras);
@@ -930,34 +996,33 @@ class Desenhista {
       cabecalhos.reduce((s, l) => s + this.alturaLinha(l, larguras), 0) +
       (primeiraDados ? this.alturaLinha(primeiraDados, larguras) : 0);
     this.garantir(minimo);
-    inicioSegmento = this.y;
+    let inicioSegmento = this.y;
 
     for (const l of opcoes.linhas) {
       const alt = this.alturaLinha(l, larguras);
       if (!l.cabecalho && this.y + alt > this.limite && this.y > inicioSegmento + 0.01) {
-        fecharSegmento();
         this.novaPagina();
         inicioSegmento = this.y;
         for (const c of cabecalhos) desenharLinha(c);
       }
       desenharLinha(l);
     }
-    fecharSegmento();
-    this.y += opcoes.depois ?? 6 * PX;
+    this.y += opcoes.depois ?? 0;
     this.marcarFundo();
   }
 
   /** `.text-block`: caixa com borda cinza, texto rico que quebra de página. */
   bloco(
     paragrafos: { trechos: Trecho[]; marcador?: boolean }[],
-    opcoes: { x?: number; largura?: number; tamanho?: number; depois?: number; registrar?: boolean } = {},
+    opcoes: { x?: number; largura?: number; tamanho?: number; depois?: number; registrar?: boolean; barra?: string } = {},
   ): void {
     const { pdf } = this;
     const x = opcoes.x ?? MARGEM_X;
     const largura = opcoes.largura ?? LARGURA;
     const tam = opcoes.tamanho ?? F.corpo;
-    const pad = { x: 6 * PX, y: 4 * PX };
-    const recuo = 15 * PX;
+    // Com `barra` (a conclusão) o texto ganha fundo suave e um filete na cor do resultado.
+    const pad = opcoes.barra ? { x: 3.5, y: 2 } : { x: 0, y: 0.3 };
+    const recuo = 3.5;
     const linhasTodas: { linha: LinhaRica; marcador: boolean; recuo: number }[] = [];
     for (const p of paragrafos) {
       const r = p.marcador ? recuo : 0;
@@ -971,14 +1036,17 @@ class Desenhista {
       const cabem = Math.max(1, Math.floor((this.limite - this.y - 2 * pad.y + 0.01) / h));
       const fatia = linhasTodas.slice(i, i + cabem);
       const alt = fatia.length * h + 2 * pad.y;
-      pdf.setDrawColor(COR_CERT.bordaBloco);
-      pdf.setLineWidth(PX);
-      pdf.rect(x, this.y, largura, alt);
+      if (opcoes.barra) {
+        pdf.setFillColor(COR_CERT.fundoSuave);
+        pdf.rect(x, this.y, largura, alt, 'F');
+        pdf.setFillColor(opcoes.barra);
+        pdf.rect(x, this.y, 1, alt, 'F');
+      }
       let base = this.y + pad.y + h * 0.78;
       for (const f of fatia) {
         if (f.marcador) {
-          pdf.setFillColor(COR_CERT.texto);
-          pdf.circle(x + pad.x + f.recuo - 2.2, base - h * 0.28, 0.45, 'F');
+          pdf.setFillColor(COR_CERT.destaque);
+          pdf.circle(x + pad.x + 1.2, base - h * 0.28, 0.4, 'F');
         }
         desenharLinhaRica(pdf, f.linha, x + pad.x + f.recuo, base, tam, 'left', largura - 2 * pad.x - f.recuo, COR_CERT.texto);
         base += h;
@@ -1013,8 +1081,8 @@ class Desenhista {
       imagemEncaixada(pdf, this.img.rubrica, { x: x + (largura - Math.min(60, largura)) / 2, y, largura: Math.min(60, largura), altura: altRubrica });
     }
     let yy = y + altRubrica;
-    pdf.setDrawColor('#000000');
-    pdf.setLineWidth(PX);
+    pdf.setDrawColor(COR_CERT.tinta);
+    pdf.setLineWidth(0.25);
     pdf.line(x, yy, x + largura, yy);
     yy += 2 * PX;
     const linha = (t: string, tam: number, negrito: boolean, cor: string) => {
@@ -1029,7 +1097,7 @@ class Desenhista {
     linha(r.nome, F.respNome, true, r.falta ? COR_CERT.falta : COR_CERT.texto);
     if (r.funcao) linha(r.funcao, F.resp, false, COR_CERT.texto);
     if (r.registro) linha(r.registro, F.resp, false, COR_CERT.texto);
-    linha(ROTULO_RESPONSAVEL, F.respRotulo, true, COR_CERT.rotuloResponsavel);
+    linha(ROTULO_RESPONSAVEL, F.respRotulo, true, COR_CERT.rotulo);
     this.resp = { pagina: this.pagina, x, y, largura, altura: yy - y };
   }
 
@@ -1040,17 +1108,17 @@ class Desenhista {
     for (let p = 1; p <= total; p++) {
       pdf.setPage(p);
       const y = this.topoRodape;
-      pdf.setDrawColor('#000000');
-      pdf.setLineWidth(3 * PX);
-      pdf.line(MARGEM_X, y + 1.5 * PX, MARGEM_X + LARGURA, y + 1.5 * PX);
-      let yy = y + 3 * PX + 8 * PX;
+      pdf.setDrawColor(COR_CERT.tinta);
+      pdf.setLineWidth(0.35);
+      pdf.line(MARGEM_X, y, MARGEM_X + LARGURA, y);
+      let yy = y + 1.6;
       m.rodape.forEach((l, i) => {
         pdf.setFont(FAMILIA, i === 0 ? 'bold' : 'normal');
         pdf.setFontSize(F.rodape);
-        pdf.setTextColor('#000000');
+        pdf.setTextColor(i === 0 ? COR_CERT.tinta : COR_CERT.rotulo);
         const ls = pdf.splitTextToSize(l, LARGURA) as string[];
-        pdf.text(ls[0] ?? '', MARGEM_X + LARGURA / 2, yy + passo(F.rodape, 1.4) * 0.78, { align: 'center' });
-        yy += passo(F.rodape, 1.4);
+        pdf.text(ls[0] ?? '', MARGEM_X + LARGURA / 2, yy + passo(F.rodape, 1.3) * 0.78, { align: 'center' });
+        yy += passo(F.rodape, 1.3);
       });
       if (m.rascunho) this.marcaRascunho();
       if (total > 1) {
@@ -1081,168 +1149,129 @@ class Desenhista {
   }
 }
 
-/** `.header-table` + `margin-bottom: 8px`. */
-const MARGEM_CABECALHO = 8 * PX;
-const ALTURA_CABECALHO = 75 * PX + 2 * 4 * PX + 2 * PX + MARGEM_CABECALHO;
+const MARGEM_CABECALHO = 2.5;
+const ALTURA_CABECALHO = 19 + MARGEM_CABECALHO;
+const ANTES_SECAO = 2.5;
+const ALTURA_SECAO = 5.2;
 
 function alturaRodape(linhas: number): number {
-  return 3 * PX + 8 * PX + Math.max(1, linhas) * passo(F.rodape, 1.4);
+  return 1.6 + Math.max(1, linhas) * passo(F.rodape, 1.3);
 }
 
 // ── As seções ───────────────────────────────────────────────────────────────
 
 function rotulo(t: string): Celula {
-  return { paragrafos: [{ trechos: [{ texto: t.toUpperCase(), negrito: true }], tamanho: F.rotulo }] };
+  return { paragrafos: [{ trechos: [{ texto: t.toUpperCase(), negrito: true }], tamanho: F.rotulo, cor: COR_CERT.rotulo }], pad: { x: 1, y: 0.9 } };
 }
 function valor(t: string, colspan?: number): Celula {
-  return { paragrafos: [{ trechos: [{ texto: t }], tamanho: F.corpo, cor: COR_CERT.valor }], colspan };
+  return { paragrafos: [{ trechos: [{ texto: t }], tamanho: F.corpo, cor: COR_CERT.valor }], colspan, pad: { x: 1, y: 0.7 } };
+}
+/** Rótulo discreto em cima, valor forte embaixo: a unidade de leitura do documento. */
+function ficha(rot: string, val: string): Celula {
+  return {
+    alinhamento: 'left',
+    pad: { x: 0.6, y: 1 },
+    paragrafos: [
+      { trechos: [{ texto: rot, negrito: true }], tamanho: F.rotulo, cor: COR_CERT.rotulo, depois: 0.3 },
+      { trechos: [{ texto: val, negrito: true }], tamanho: F.valorFicha, cor: COR_CERT.valor },
+    ],
+  };
+}
+/** Incerteza e fator k, exatamente como digitados. */
+function notaIncerteza(prefixo: string, inc: string, k: string, colspan: number, extra = ''): Celula {
+  return {
+    colspan,
+    alinhamento: 'left',
+    pad: { x: 1, y: 1 },
+    paragrafos: [
+      {
+        tamanho: F.nota,
+        trechos: [
+          ...(prefixo ? [{ texto: `${prefixo} `, cor: COR_CERT.rotulo }] : []),
+          { texto: 'Incerteza de Medição: ', negrito: true },
+          { texto: inc, cor: COR_CERT.destaque, negrito: true },
+          { texto: ' | Coeficiente k: ', negrito: true },
+          { texto: k, cor: COR_CERT.destaque, negrito: true },
+          ...(extra ? [{ texto: `   ${extra}`, cor: COR_CERT.rotulo }] : []),
+        ],
+      },
+    ],
+  };
 }
 
 function desenhar(d: Desenhista, m: ModeloCertificado, img: ImagensCertificado): void {
   d.novaPagina();
+  d.resumo();
+  const fichas = (campos: [string, string, number][], x = MARGEM_X, largura = LARGURA) => {
+    const total = campos.reduce((s, c) => s + c[2], 0);
+    d.tabela({ x, colunas: campos.map((c) => (c[2] / total) * largura), linhas: [{ celulas: campos.map(([r, val]) => ficha(r, val)) }] });
+  };
 
   // 1. Cliente
   d.garantir(d.alturaSecao() + 12);
   d.y = d.secao('1. DADOS DO CLIENTE / SOLICITANTE');
-  d.tabela({
-    colunas: [LARGURA * 0.35, LARGURA * 0.65],
-    linhas: [
-      { celulas: [rotulo('EMPRESA'), rotulo('ENDEREÇO')], cabecalho: true },
-      { celulas: [valor(m.cliente.empresa), valor(m.cliente.endereco)] },
-    ],
-  });
+  fichas([
+    ['EMPRESA', m.cliente.empresa, 0.4],
+    ['ENDEREÇO', m.cliente.endereco, 0.6],
+  ]);
 
   // 2. Item calibrado
   d.garantir(d.alturaSecao() + 12);
   d.y = d.secao('2. DADOS DO ITEM CALIBRADO');
-  if (m.item.local === null) {
-    const c5 = [0.25, 0.2, 0.15, 0.2, 0.2].map((f) => f * LARGURA);
-    d.tabela({
-      colunas: c5,
-      linhas: [
-        {
-          celulas: [rotulo('INSTRUMENTO'), rotulo('FABRICANTE'), rotulo('MODELO'), rotulo('LOTE / SÉRIE'), rotulo('REFERÊNCIA')],
-          cabecalho: true,
-        },
-        {
-          celulas: [
-            valor(m.item.instrumento),
-            valor(m.item.fabricante),
-            valor(m.item.modelo),
-            valor(m.item.serie),
-            valor(m.item.referencia),
-          ],
-        },
-        { celulas: [{ ...rotulo('DATA DA CALIBRAÇÃO'), colspan: 3 }, { ...rotulo('DATA DA PRÓXIMA CALIBRAÇÃO'), colspan: 2 }] },
-        { celulas: [valor(m.item.dataCalibracao, 3), valor(m.item.dataProxima, 2)] },
-      ],
-    });
-  } else {
-    // 24/11/2026 · pressostato/termostato: a coluna LOCAL (TAG do instrumento,
-    // ex.: "PS1"), como no modelo do engenheiro parceiro.
-    const c6 = [0.2, 0.12, 0.17, 0.15, 0.18, 0.18].map((f) => f * LARGURA);
-    d.tabela({
-      colunas: c6,
-      linhas: [
-        {
-          celulas: [
-            rotulo('INSTRUMENTO'),
-            rotulo('LOCAL'),
-            rotulo('FABRICANTE'),
-            rotulo('MODELO'),
-            rotulo('LOTE / SÉRIE'),
-            rotulo('REFERÊNCIA'),
-          ],
-          cabecalho: true,
-        },
-        {
-          celulas: [
-            valor(m.item.instrumento),
-            valor(m.item.local),
-            valor(m.item.fabricante),
-            valor(m.item.modelo),
-            valor(m.item.serie),
-            valor(m.item.referencia),
-          ],
-        },
-        { celulas: [{ ...rotulo('DATA DA CALIBRAÇÃO'), colspan: 3 }, { ...rotulo('DATA DA PRÓXIMA CALIBRAÇÃO'), colspan: 3 }] },
-        { celulas: [valor(m.item.dataCalibracao, 3), valor(m.item.dataProxima, 3)] },
-      ],
-    });
-  }
+  fichas([
+    ['INSTRUMENTO', m.item.instrumento, 0.34],
+    // 24/11/2026 · pressostato/termostato: a coluna LOCAL (TAG do instrumento).
+    ...(m.item.local === null ? [] : [['LOCAL', m.item.local, 0.12] as [string, string, number]]),
+    ['FABRICANTE', m.item.fabricante, 0.17],
+    ['MODELO', m.item.modelo, 0.15],
+    ['LOTE / SÉRIE', m.item.serie, 0.17],
+    ['REFERÊNCIA', m.item.referencia, 0.17],
+  ]);
+  if (m.item.extras.length) fichas(m.item.extras.map((e) => [e.rotulo, e.valor, 1]));
 
-  // 3 e 4, lado a lado (`display:flex; gap:10px`).
+  // 3 e 4, lado a lado
   {
-    const vao = 10 * PX;
+    const vao = 6;
     const meia = (LARGURA - vao) / 2;
-    const larguraTextoProc = meia - 2 * 6 * PX;
-    const altProc =
-      quebrarRico(d.pdf, [{ texto: m.procedimento }], larguraTextoProc, F.corpo).length * passo(F.corpo) + 2 * 4 * PX;
-    const tabAmb: LinhaTabela[] = [
-      { celulas: [rotulo('TEMPERATURA DO AR'), rotulo('UMIDADE RELATIVA'), rotulo('LOCAL')], cabecalho: true },
-      { celulas: [valor(m.ambiente.temperatura), valor(m.ambiente.umidade), valor(m.ambiente.local)] },
-    ];
-    const colAmb = [meia / 3, meia / 3, meia / 3];
-    const altAmb = tabAmb.reduce((s, l) => s + d.alturaLinha(l, colAmb), 0);
-    // As duas colunas têm a mesma altura (`height: calc(100% - 22px)`): a da
-    // maior. A tabela do ambiente estica pela linha de valores.
-    const alt = Math.max(altAmb, altProc);
-    if (alt > altAmb + 0.01) {
-      const extra = alt - altAmb;
-      tabAmb[1] = { celulas: tabAmb[1].celulas.map((c) => ({ ...c, pad: { x: 4 * PX, y: 2 * PX + extra / 2 } })) };
-    }
-    d.garantir(d.alturaSecao(0) + alt);
+    const xDir = MARGEM_X + meia + vao;
+    const ls = quebrarRico(d.pdf, [{ texto: m.procedimento }], meia, F.corpo);
+    const altProc = ls.length * passo(F.corpo) + 1;
+    const amb = [ficha('TEMPERATURA DO AR', m.ambiente.temperatura), ficha('UMIDADE RELATIVA', m.ambiente.umidade), ficha('LOCAL', m.ambiente.local)];
+    const colAmb = [meia * 0.34, meia * 0.32, meia * 0.34];
+    d.garantir(d.alturaSecao() + Math.max(altProc, d.alturaLinha({ celulas: amb }, colAmb)));
     const y0 = d.y;
-    const yTitulo = d.secao('3. PROCEDIMENTO DE CALIBRAÇÃO', meia, MARGEM_X, 0);
-    d.y = y0;
-    d.secao('4. CONDIÇÕES AMBIENTAIS', meia, MARGEM_X + meia + vao, 0);
-    d.y = yTitulo;
-    const antes = d.y;
-    d.tabela({ colunas: colAmb, linhas: tabAmb, x: MARGEM_X + meia + vao, depois: 0 });
-    // Procedimento: caixa da mesma altura.
-    d.pdf.setDrawColor(COR_CERT.bordaBloco);
-    d.pdf.setLineWidth(PX);
-    d.pdf.rect(MARGEM_X, antes, meia, alt);
-    let base = antes + 4 * PX + passo(F.corpo) * 0.78;
-    for (const l of quebrarRico(d.pdf, [{ texto: m.procedimento }], larguraTextoProc, F.corpo)) {
-      desenharLinhaRica(d.pdf, l, MARGEM_X + 6 * PX, base, F.corpo, 'left', larguraTextoProc, COR_CERT.texto);
+    const y1 = d.secao('3. PROCEDIMENTO DE CALIBRAÇÃO', meia);
+    let base = y1 + 0.6 + passo(F.corpo) * 0.78;
+    for (const l of ls) {
+      desenharLinhaRica(d.pdf, l, MARGEM_X, base, F.corpo, 'left', meia, COR_CERT.texto);
       base += passo(F.corpo);
     }
-    d.y = antes + alt + 6 * PX;
+    d.y = y0;
+    d.y = d.secao('4. CONDIÇÕES AMBIENTAIS', meia, xDir);
+    d.tabela({ x: xDir, colunas: colAmb, linhas: [{ celulas: amb }] });
+    d.y = Math.max(d.y, y1 + altProc);
     d.marcarFundo();
   }
 
   // 5. Padrões e rastreabilidade
-  d.garantir(d.alturaSecao() + 24);
+  d.garantir(d.alturaSecao() + 22);
   d.y = d.secao('5. PADRÕES UTILIZADOS E RASTREABILIDADE METROLÓGICA');
-  const padrao = (r: string, val: string): Celula => ({
-    paragrafos: [
-      { trechos: [{ texto: r.toUpperCase(), negrito: true }], tamanho: F.nota, cor: COR_CERT.rotuloPadrao, depois: 2 * PX, alinhamento: 'left' },
-      { trechos: [{ texto: val }], tamanho: F.corpo, cor: COR_CERT.valor, alinhamento: 'left' },
-    ],
-    pad: { x: 6 * PX, y: 4 * PX },
-    borda: COR_CERT.bordaPadrao,
-  });
+  fichas([
+    ['INSTRUMENTO PADRÃO', m.padrao.instrumento, 0.34],
+    ['Nº SÉRIE', m.padrao.serie, 0.22],
+    ['Nº CERTIFICADO', m.padrao.certificado, 0.24],
+    ['VALIDADE', m.padrao.validade, 0.2],
+  ]);
   d.tabela({
-    colunas: [0.25, 0.25, 0.25, 0.25].map((f) => f * LARGURA),
-    grade: COR_CERT.bordaPadrao,
-    bordaExterna: COR_CERT.bordaPadrao,
+    colunas: [LARGURA],
     linhas: [
       {
         celulas: [
-          padrao('INSTRUMENTO PADRÃO', m.padrao.instrumento),
-          padrao('Nº SÉRIE', m.padrao.serie),
-          padrao('Nº CERTIFICADO', m.padrao.certificado),
-          padrao('VALIDADE', m.padrao.validade),
-        ],
-      },
-      {
-        celulas: [
           {
-            colspan: 4,
+            fundo: COR_CERT.fundoSuave,
             alinhamento: 'left',
-            pad: { x: 4 * PX, y: 4 * PX },
-            imagem: { dataUrl: img.selo, altura: 30 * PX, largura: 30 * PX * 1.6 },
+            pad: { x: 2, y: 1 },
+            imagem: img.selo ? { dataUrl: img.selo, altura: 6.6, largura: 8 } : undefined,
             paragrafos: [{ trechos: [{ texto: m.rastreabilidade }], tamanho: F.nota, alinhamento: 'left' }],
           },
         ],
@@ -1252,104 +1281,20 @@ function desenhar(d: Desenhista, m: ModeloCertificado, img: ImagensCertificado):
 
   // 6. Resultados
   const res = m.resultados;
-  d.garantir(d.alturaSecao() + 30);
-  d.y = d.secao('6. RESULTADOS OBTIDOS');
-  if (res.tipo === 'manometro') {
-    const vao = 10 * PX;
-    const meia = (LARGURA - vao) / 2;
-    const col = [meia * 0.33, meia * 0.33, meia * 0.34];
-    const tituloRes = (t: string): Celula => ({
-      colspan: 3,
-      fundo: COR_CERT.fundoTituloResultado,
-      paragrafos: [{ trechos: [{ texto: t, negrito: true }], tamanho: F.corpo }],
-    });
-    const vazioVao: Celula = { paragrafos: [] };
-    const nota = (inc: string, k: string): Celula => ({
-      colspan: 3,
-      alinhamento: 'left',
-      pad: { x: 4 * PX, y: 2 * PX + 1.5 * PX },
-      paragrafos: [
-        {
-          tamanho: F.nota,
-          alinhamento: 'left',
-          trechos: [
-            { texto: 'Incerteza de Medição: ', negrito: true },
-            { texto: inc, cor: COR_CERT.valor },
-            { texto: ' | Coeficiente k: ', negrito: true },
-            { texto: k, cor: COR_CERT.valor },
-          ],
-        },
-      ],
-    });
-    const cab = ['VALOR CONVENCIONAL', 'VALOR NOMINAL', 'ERRO'].map(rotulo);
-    const n = Math.max(res.crescente.length, res.decrescente.length);
-    const vaziaLinha = { vc: '', vi: '', erro: '' };
-    const linhasRes: LinhaTabela[] = [
-      {
-        cabecalho: true,
-        celulas: [tituloRes(`SENTIDO CRESCENTE (${res.unidade})`), vazioVao, tituloRes(`SENTIDO DECRESCENTE (${res.unidade})`)],
-      },
-      { cabecalho: true, celulas: [...cab, vazioVao, ...cab.map((c) => ({ ...c }))] },
-      ...Array.from({ length: n }, (_, i) => {
-        const a = res.crescente[i] ?? vaziaLinha;
-        const b = res.decrescente[i] ?? vaziaLinha;
-        return { celulas: [valor(a.vc), valor(a.vi), valor(a.erro), vazioVao, valor(b.vc), valor(b.vi), valor(b.erro)] };
-      }),
-      { celulas: [nota(res.incertezaC, res.coefC), vazioVao, nota(res.incertezaD, res.coefD)] },
-    ];
-    d.tabela({
-      colunas: [...col, vao, ...col],
-      linhas: linhasRes,
-      blocos: [
-        [0, 2],
-        [4, 6],
-      ],
-      vaos: [3],
-    });
-  } else if (res.tipo === 'pressostato' || res.tipo === 'termostato') {
-    desenharResultadosPressostato(d, res);
-  } else {
-    const u = res.unidade ? ` (${res.unidade})` : '';
-    d.tabela({
-      colunas: [0.33, 0.33, 0.34].map((f) => f * LARGURA),
-      depois: 5 * PX,
-      linhas: [
-        {
-          cabecalho: true,
-          celulas: [rotulo(`PRESSÃO DE ABERTURA${u}`), rotulo(`PRESSÃO DE AJUSTE${u}`), rotulo(`FECHAMENTO${u}`)],
-        },
-        { celulas: [valor(res.abertura), valor(res.ajuste), valor(res.fechamento)] },
-        {
-          celulas: [
-            {
-              colspan: 3,
-              alinhamento: 'left',
-              pad: { x: 4 * PX, y: 2 * PX + 1.5 * PX },
-              paragrafos: [
-                {
-                  tamanho: F.nota,
-                  alinhamento: 'left',
-                  trechos: [
-                    { texto: 'Incerteza de Medição: ', negrito: true },
-                    { texto: res.incerteza, cor: COR_CERT.valor },
-                    { texto: ' | Coeficiente k: ', negrito: true },
-                    { texto: res.coef, cor: COR_CERT.valor },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    });
+  if (res.tipo === 'manometro') desenharResultadosPontos(d, res, m.item.referencia);
+  else {
+    d.garantir(d.alturaSecao() + 30);
+    d.y = d.secao('6. RESULTADOS OBTIDOS');
+    if (res.tipo === 'psv') desenharResultadosPsv(d, res);
+    else desenharResultadosPressostato(d, res);
   }
 
   // 7. Definições
-  d.garantir(d.alturaSecao() + 3 * passo(F.corpo));
+  d.garantir(d.alturaSecao() + 3 * passo(F.nota));
   d.y = d.secao('7. DEFINIÇÕES GERAIS');
   d.bloco(
     m.definicoes.map((df) => ({ marcador: true, trechos: [{ texto: `${df.termo} `, negrito: true }, { texto: df.texto }] })),
-    { depois: 6 * PX },
+    { depois: 0, tamanho: F.nota },
   );
 
   // 8. Conclusão (+ responsável ao lado, como no template: `td.c2` de 62 mm)
@@ -1360,26 +1305,26 @@ function desenhar(d: Desenhista, m: ModeloCertificado, img: ImagensCertificado):
         ? COR_CERT.reprovado
         : COR_CERT.semConclusao;
   const trechosConclusao: Trecho[] = [
-    { texto: `${TEXTO_CONCLUSAO_ANTES} `, negrito: true },
+    { texto: `${TEXTO_CONCLUSAO_ANTES} ` },
     { texto: m.conclusao.status, negrito: true, cor },
-    { texto: `${TEXTO_CONCLUSAO_MEIO} `, negrito: true },
-    { texto: m.conclusao.motivo, negrito: true },
+    { texto: `${TEXTO_CONCLUSAO_MEIO} ` },
+    { texto: m.conclusao.motivo },
   ];
   const larguraResp = m.responsavel ? 62 : 0;
-  const vaoResp = m.responsavel ? 6 * PX : 0;
+  const vaoResp = m.responsavel ? 5 : 0;
   const larguraConcl = LARGURA - larguraResp - vaoResp;
   const altResp = d.alturaResponsavel();
-  const linhasConcl = quebrarRico(d.pdf, trechosConclusao, larguraConcl - 2 * 6 * PX, F.corpo).length;
-  const altConcl = linhasConcl * passo(F.corpo) + 2 * 4 * PX;
+  const linhasConcl = quebrarRico(d.pdf, trechosConclusao, larguraConcl - 7, F.valorFicha).length;
+  const altConcl = linhasConcl * passo(F.valorFicha) + 4;
   // Conclusão curta (até ~60 mm) fica inteira com o título e o responsável;
   // longa começa onde estiver, com o responsável ao lado das primeiras linhas,
   // e o resto quebra de página.
-  const inicioMinimo = altConcl <= 60 ? altConcl : 3 * passo(F.corpo) + 2 * 4 * PX;
+  const inicioMinimo = altConcl <= 60 ? altConcl : 3 * passo(F.valorFicha) + 4;
   d.garantir(d.alturaSecao() + Math.max(altResp, inicioMinimo));
   d.y = d.secao('8. CONCLUSÃO TÉCNICA');
   const yConcl = d.y;
   const paginaConcl = d.pagina;
-  d.bloco([{ trechos: trechosConclusao }], { largura: larguraConcl, depois: 0, registrar: true });
+  d.bloco([{ trechos: trechosConclusao }], { largura: larguraConcl, depois: 0, registrar: true, tamanho: F.valorFicha, barra: cor });
   if (m.responsavel) {
     const xResp = MARGEM_X + larguraConcl + vaoResp;
     // Ao lado do INÍCIO da conclusão, se ele couber ali; senão, ao lado do fim;
@@ -1401,6 +1346,170 @@ function desenhar(d: Desenhista, m: ModeloCertificado, img: ImagensCertificado):
     d.marcarFundo();
   }
   d.rodapes();
+}
+
+/** Os quatro números do quadro, na ordem: maior erro, erro fiducial, histerese, curva. */
+function indicadoresDePontos(mt: MetrologiaPontos, u: string): [string, string, string][] {
+  const base =
+    mt.base.origem === 'faixa'
+      ? `da faixa ${fmtCurto(mt.base.min)} a ${fmtCurto(mt.base.max)} ${u}`
+      : `da amplitude ensaiada (${fmtCurto(mt.base.amplitude)} ${u})`;
+  return [
+    ['MAIOR ERRO', `${fmtBr(mt.maiorErro.erro)} ${u}`, `em ${fmtCurto(mt.maiorErro.vc)} ${u}, sentido ${mt.maiorErro.sentido}`],
+    ['ERRO FIDUCIAL', `${fmtBr(mt.erroFiducial)}%`, base],
+    mt.histerese
+      ? ['HISTERESE', `${fmtBr(mt.histerese.pct)}%`, `${fmtBr(mt.histerese.valor)} ${u} em ${fmtCurto(mt.histerese.em)} ${u}`]
+      : ['HISTERESE', NAO_INFORMADO, 'exige os dois sentidos'],
+    ['CURVA DE CALIBRAÇÃO', textoCurva(mt.curva), 'Y = padrão, X = indicação'],
+  ];
+}
+
+const ALT_INDICADOR = 12;
+const VAO = 2.5;
+
+/**
+ * Manômetro e malha de pressão. Uma tabela por PONTO à esquerda, com os números embaixo; os dois
+ * gráficos à direita. Se os sentidos não casam ponto a ponto, saem as duas tabelas, como gravadas,
+ * e os quadros vão embaixo.
+ */
+function desenharResultadosPontos(d: Desenhista, res: Extract<ResultadosCertificado, { tipo: 'manometro' }>, referencia: string): void {
+  const u = res.unidade;
+  const mt = metrologiaPontos(res.crescente, res.decrescente, referencia, u);
+  const pares = parearSentidos(res.crescente, res.decrescente);
+  const vazia = (l: ResultadoLinha) => [l.vc, l.vi, l.erro].every((t) => t === VAZIO);
+  const tituloRes = (t: string, colspan: number): Celula => ({
+    colspan,
+    fundo: COR_CERT.fundoTituloResultado,
+    pad: { x: 1, y: 1 },
+    paragrafos: [{ trechos: [{ texto: t, negrito: true }], tamanho: F.nota + 0.3, cor: COR_CERT.tinta }],
+  });
+  const forte = (t: string): Celula => ({ ...valor(t), paragrafos: [{ trechos: [{ texto: t, negrito: true }], tamanho: F.corpo, cor: COR_CERT.valor }] });
+  const erro = (t: string): Celula => ({ ...valor(t), paragrafos: [{ trechos: [{ texto: t, negrito: true }], tamanho: F.corpo, cor: COR_CERT.destaque }] });
+  const comoSeCalcula = 'Erro = convencional − nominal';
+
+  if (pares) {
+    const lado = (x: { vi: string; erro: string } | null) => [valor(x?.vi ?? VAZIO), erro(x?.erro ?? VAZIO)];
+    const corpo: LinhaTabela[] = (
+      pares.length ? pares : res.crescente.map(() => ({ vc: VAZIO, crescente: null, decrescente: null }))
+    ).map((p) => ({ celulas: [forte(p.vc), ...lado(p.crescente), ...lado(p.decrescente)] }));
+    const iguais = res.incertezaC === res.incertezaD && res.coefC === res.coefD;
+    const linhasTab: LinhaTabela[] = [
+      { cabecalho: true, celulas: [tituloRes('PADRÃO', 1), tituloRes(`SENTIDO CRESCENTE (${u})`, 2), tituloRes(`SENTIDO DECRESCENTE (${u})`, 2)] },
+      { cabecalho: true, celulas: ['VALOR CONVENCIONAL', 'VALOR NOMINAL', 'ERRO', 'VALOR NOMINAL', 'ERRO'].map(rotulo) },
+      ...corpo,
+      ...(iguais
+        ? [{ celulas: [notaIncerteza('', res.incertezaC, res.coefC, 5, comoSeCalcula)] }]
+        : [
+            { celulas: [notaIncerteza('Crescente ·', res.incertezaC, res.coefC, 5)] },
+            { celulas: [notaIncerteza('Decrescente ·', res.incertezaD, res.coefD, 5, comoSeCalcula)] },
+          ]),
+    ];
+    const wTab = mt ? 104 : LARGURA;
+    const col = [0.22, 0.21, 0.18, 0.21, 0.18].map((f) => f * wTab);
+    const altTab = linhasTab.reduce((s, l) => s + d.alturaLinha(l, col), 0);
+    const altBloco = Math.max(altTab + VAO + 2 * ALT_INDICADOR + VAO, 70);
+    if (mt && altBloco <= 150) {
+      d.garantir(d.alturaSecao() + altBloco);
+      d.y = d.secao('6. RESULTADOS OBTIDOS');
+      const y0 = d.y;
+      d.tabela({ colunas: col, linhas: linhasTab });
+      const xG = MARGEM_X + wTab + 4;
+      const wG = LARGURA - wTab - 4;
+      const altG = (altBloco - VAO) / 2;
+      graficoCurva(d.pdf, { x: xG, y: y0, largura: wG, altura: altG }, mt, u);
+      graficoErros(d.pdf, { x: xG, y: y0 + altG + VAO, largura: wG, altura: altG }, mt, u);
+      const yI = y0 + altBloco - 2 * ALT_INDICADOR - VAO;
+      const wI = (wTab - VAO) / 2;
+      indicadoresDePontos(mt, u).forEach(([r, val, nota], i) =>
+        d.indicador({ x: MARGEM_X + (i % 2) * (wI + VAO), y: yI + Math.floor(i / 2) * (ALT_INDICADOR + VAO), largura: wI, altura: ALT_INDICADOR }, r, val, nota),
+      );
+      d.y = y0 + altBloco;
+      d.marcarFundo();
+      return;
+    }
+    d.garantir(d.alturaSecao() + 30);
+    d.y = d.secao('6. RESULTADOS OBTIDOS');
+    d.tabela({ colunas: [0.22, 0.21, 0.18, 0.21, 0.18].map((f) => f * LARGURA), linhas: linhasTab });
+  } else {
+    d.garantir(d.alturaSecao() + 30);
+    d.y = d.secao('6. RESULTADOS OBTIDOS');
+    const vao = 5;
+    const meia = (LARGURA - vao) / 2;
+    const col = [meia * 0.36, meia * 0.34, meia * 0.3];
+    const vazioVao: Celula = { paragrafos: [] };
+    const cab = () => ['VALOR CONVENCIONAL', 'VALOR NOMINAL', 'ERRO'].map(rotulo);
+    const a = res.crescente.filter((l) => !vazia(l));
+    const b = res.decrescente.filter((l) => !vazia(l));
+    const tres = (l: ResultadoLinha | undefined) => [forte(l?.vc ?? ''), valor(l?.vi ?? ''), erro(l?.erro ?? '')];
+    d.tabela({
+      colunas: [...col, vao, ...col],
+      vaos: [3],
+      linhas: [
+        { cabecalho: true, celulas: [tituloRes(`SENTIDO CRESCENTE (${u})`, 3), vazioVao, tituloRes(`SENTIDO DECRESCENTE (${u})`, 3)] },
+        { cabecalho: true, celulas: [...cab(), vazioVao, ...cab()] },
+        ...Array.from({ length: Math.max(a.length, b.length) }, (_, i) => ({ celulas: [...tres(a[i]), vazioVao, ...tres(b[i])] })),
+        { celulas: [notaIncerteza('', res.incertezaC, res.coefC, 3), vazioVao, notaIncerteza('', res.incertezaD, res.coefD, 3, comoSeCalcula)] },
+      ],
+    });
+  }
+  if (!mt) return;
+  const altG = 34;
+  d.y += VAO;
+  d.garantir(ALT_INDICADOR + VAO + altG);
+  const wI = (LARGURA - 3 * VAO) / 4;
+  indicadoresDePontos(mt, u).forEach(([r, val, nota], i) =>
+    d.indicador({ x: MARGEM_X + i * (wI + VAO), y: d.y, largura: wI, altura: ALT_INDICADOR }, r, val, nota),
+  );
+  d.y += ALT_INDICADOR + VAO;
+  const wG = (LARGURA - VAO) / 2;
+  graficoCurva(d.pdf, { x: MARGEM_X, y: d.y, largura: wG, altura: altG }, mt, u);
+  graficoErros(d.pdf, { x: MARGEM_X + wG + VAO, y: d.y, largura: wG, altura: altG }, mt, u);
+  d.y += altG;
+  d.marcarFundo();
+}
+
+/** Válvula: as três pressões, a régua que as compara e os dois desvios. */
+function desenharResultadosPsv(d: Desenhista, res: Extract<ResultadosCertificado, { tipo: 'psv' }>): void {
+  const u = res.unidade ? ` (${res.unidade})` : '';
+  const grande = (t: string): Celula => ({ paragrafos: [{ trechos: [{ texto: t, negrito: true }], tamanho: 12, cor: COR_CERT.destaque }], pad: { x: 1, y: 1.2 } });
+  d.tabela({
+    colunas: [1, 1, 1].map((f) => (f * LARGURA) / 3),
+    linhas: [
+      { cabecalho: true, celulas: [`PRESSÃO DE ABERTURA${u}`, `PRESSÃO DE AJUSTE${u}`, `FECHAMENTO${u}`].map((t) => ({ ...rotulo(t), fundo: COR_CERT.fundoTituloResultado })) },
+      { celulas: [grande(res.abertura), grande(res.ajuste), grande(res.fechamento)] },
+      { celulas: [notaIncerteza('', res.incerteza, res.coef, 3)] },
+    ],
+  });
+  const mp = metrologiaPsv(res.abertura, res.ajuste, res.fechamento);
+  if (!mp) return;
+  const alt = 34;
+  d.y += VAO;
+  d.garantir(alt);
+  const wI = 56;
+  const wG = LARGURA - wI - VAO;
+  graficoRegua(
+    d.pdf,
+    { x: MARGEM_X, y: d.y, largura: wG, altura: alt },
+    'Pressões do ensaio',
+    [
+      { rotulo: 'Ajuste', valor: mp.ajuste, cor: COR_GRAFICO.tinta },
+      { rotulo: 'Abertura', valor: mp.abertura, cor: COR_GRAFICO.crescente },
+      ...(mp.fechamento === null ? [] : [{ rotulo: 'Fechamento', valor: mp.fechamento, cor: COR_GRAFICO.decrescente }]),
+    ],
+    res.unidade ?? 'unidade do instrumento',
+  );
+  const altI = (alt - VAO) / 2;
+  const x = MARGEM_X + wG + VAO;
+  const sinal = (n: number) => `${n > 0 ? '+' : ''}${fmtBr(n)}%`;
+  d.indicador({ x, y: d.y, largura: wI, altura: altI }, 'DESVIO DA ABERTURA', sinal(mp.desvioAbertura), '(abertura − ajuste) ÷ ajuste');
+  d.indicador(
+    { x, y: d.y + altI + VAO, largura: wI, altura: altI },
+    'DIFERENCIAL DE FECHAMENTO',
+    mp.diferencialFechamento === null ? NAO_INFORMADO : `${fmtBr(mp.diferencialFechamento)}%`,
+    '(ajuste − fechamento) ÷ ajuste',
+  );
+  d.y += alt;
+  d.marcarFundo();
 }
 
 /**
@@ -1430,36 +1539,45 @@ function desenharResultadosPressostato(
   }
   d.tabela({
     colunas: cab.map(() => LARGURA / cab.length),
-    depois: 5 * PX,
+    depois: 1.6,
     linhas: [
       { cabecalho: true, celulas: cab },
       { celulas: val },
     ],
   });
 
-  // (b) os ensaios de atuação
-  d.tabela({
-    colunas: [0.24, 0.38, 0.38].map((f) => f * LARGURA),
-    depois: 5 * PX,
-    linhas: [
-      {
-        cabecalho: true,
-        celulas: [rotulo('ENSAIO'), rotulo(`${grandeza} DE DESARME${u}`), rotulo(`${grandeza} DE REARME${u}`)],
-      },
-      ...res.ensaios.map((e, i) => ({
-        celulas: [
-          { paragrafos: [{ trechos: [{ texto: `${i + 1}º ENSAIO`, negrito: true }], tamanho: F.rotulo }] },
-          valor(e.desarme),
-          valor(e.rearme),
-        ],
-      })),
-    ],
-  });
+  // (b) os ensaios de atuação, com o gráfico ao lado quando as leituras são números
+  const lidos = res.ensaios.map((e) => ({ desarme: numeroLido(e.desarme), rearme: numeroLido(e.rearme) }));
+  const numericos = lidos.every((e) => e.desarme !== null && e.rearme !== null) ? (lidos as { desarme: number; rearme: number }[]) : null;
+  const linhasEns: LinhaTabela[] = [
+    {
+      cabecalho: true,
+      celulas: [rotulo('ENSAIO'), rotulo(`${grandeza} DE DESARME${u}`), rotulo(`${grandeza} DE REARME${u}`)],
+    },
+    ...res.ensaios.map((e, i) => ({
+      celulas: [
+        { paragrafos: [{ trechos: [{ texto: `${i + 1}º ENSAIO`, negrito: true }], tamanho: F.rotulo }] } as Celula,
+        valor(e.desarme),
+        valor(e.rearme),
+      ],
+    })),
+  ];
+  const wEns = numericos ? 98 : LARGURA;
+  const colEns = [0.22, 0.39, 0.39].map((f) => f * wEns);
+  const altEns = Math.max(linhasEns.reduce((a, l) => a + d.alturaLinha(l, colEns), 0), numericos ? 21 : 0);
+  d.garantir(altEns);
+  const yEns = d.y;
+  d.tabela({ colunas: colEns, linhas: linhasEns });
+  if (numericos) {
+    graficoAtuacao(d.pdf, { x: MARGEM_X + wEns + 4, y: yEns, largura: LARGURA - wEns - 4, altura: altEns }, numeroLido(res.setPoint), numericos);
+    d.y = Math.max(d.y, yEns + altEns);
+  }
+  d.y += 1.6;
 
   // (c) as características metrológicas (% da amplitude da faixa de indicação)
   d.tabela({
     colunas: [0.3, 0.3, 0.2, 0.2].map((f) => f * LARGURA),
-    depois: 5 * PX,
+    depois: 1.6,
     linhas: [
       {
         cabecalho: true,

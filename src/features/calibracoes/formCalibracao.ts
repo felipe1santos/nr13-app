@@ -70,6 +70,10 @@ export interface FormDados {
   textoMotivo: string;
   /** Unidade das medições — vem do cadastro do componente. */
   unidade: string;
+  /** 31/12/2026 · opcionais do cadastro do componente, impressos no certificado quando informados. */
+  classe?: string;
+  valorDivisao?: string;
+  resolucao?: string;
   crescente: Array<{ vc: string; vi: string }>;
   incertezaC: string;
   coefC: string;
@@ -108,6 +112,13 @@ export interface FormDados {
 }
 
 const hoje = () => new Date().toLocaleDateString('pt-BR');
+
+/** Só os preenchidos: registro sem eles continua igual ao de antes. */
+function exatidao(o: { classe?: string; valorDivisao?: string; resolucao?: string }) {
+  return Object.fromEntries(
+    (['classe', 'valorDivisao', 'resolucao'] as const).flatMap((k) => (o[k]?.trim() ? [[k, o[k]!.trim()]] : [])),
+  ) as { classe?: string; valorDivisao?: string; resolucao?: string };
+}
 
 /** Id novo de calibração — também é o que dá o número do certificado. */
 export function novoIdCalibracao(): string {
@@ -249,6 +260,7 @@ export function formDoComponente(comp: ComponenteCal, tag: string, dataLote?: st
   base.serie = comp.serie ?? '';
   base.referencia = comp.referencia ?? '';
   base.unidade = unidadeDoComponente(comp);
+  Object.assign(base, exatidao(comp));
   // Os pontos são DEFAULT do instrumento: a calibração registra os que foram
   // executados (a coluna segue editável no modal de resultados).
   const pontos = pontosDoComponente(comp);
@@ -276,6 +288,11 @@ export function aplicarComponente(form: FormDados, comp: ComponenteCal): FormDad
     serie: comp.serie ?? '',
     referencia: comp.referencia ?? '',
     unidade: unidadeDoComponente(comp),
+    // `undefined` primeiro: apagar o campo no cadastro apaga aqui também.
+    classe: undefined,
+    valorDivisao: undefined,
+    resolucao: undefined,
+    ...exatidao(comp),
     ...(ehChaveamento(form.tipo) ? { localInstrumento: comp.local ?? '' } : {}),
   };
 }
@@ -310,6 +327,7 @@ function doRegistro(cal: DadosCalibracaoInterna, tag: string): FormDados {
     statusConclusao: cal.statusConclusao,
     textoMotivo: cal.textoMotivo,
     unidade: cal.unidade ?? base.unidade,
+    ...exatidao(cal),
     responsavelId: cal.responsavel?.id ?? '',
   };
   if (cal.tipo === 'pressostato' || cal.tipo === 'termostato') {
@@ -415,6 +433,7 @@ export function converterForm(form: FormDados, tag: string, id: string): DadosCa
     // mesmo", sem ponto final — o texto padrão é o MESMO do seletor da folha.
     textoMotivo: form.textoMotivo.trim() || motivoPadrao(form.statusConclusao),
     unidade: form.unidade,
+    ...exatidao(form),
     origem: 'interna' as const,
     status: 'rascunho' as const,
     ...(resp ? { responsavel: resp } : {}),

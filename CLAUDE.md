@@ -425,6 +425,12 @@ Medição do E2E: `docs/medicoes/2026-09-18-revisao-engenheiro-fase2.md`.
   sem palco, leitura pura). Emitido raster anterior continua sendo o seu arquivo; nada é
   convertido. Travado por `certificadoCalibracao.test.ts` e `certificadoVetorialFase7.test.ts`.
   Medição: `docs/medicoes/2026-09-25-fase7-certificado-vetorial.md`.
+- **GRÁFICOS E NÚMEROS DO CERTIFICADO (31/12/2026).** `metrologiaCertificado.ts` (contas puras) e
+  `pdfVetorial/graficosCertificado.ts`. Só o que sai das leituras digitadas: maior erro, erro fiducial
+  (da faixa do cadastro; sem faixa legível, da amplitude ensaiada, dito no papel), histerese, curva; PSV
+  e pressostato têm os seus. Sem número, o quadro não sai. Incerteza, k e Veff nunca são calculados.
+  Os dois sentidos saem numa tabela por ponto; se não casam, duas tabelas. Classe, divisão e resolução
+  são opcionais do cadastro do acessório.
 - **EMITIDO NÃO SE REGERA.** Visualizar, baixar, imprimir, Portal e anexo ao relatório servem os
   bytes (`artefatoDaCalibracao`); o anexo copia as páginas com pdf-lib e confere o SHA
   (`bytesArquivadosDaFolha`) — arquivo ausente/divergente vira falha NOMEADA, nunca re-render.

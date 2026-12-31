@@ -117,6 +117,10 @@ interface DadosCalibracaoBase {
    * anterior a 10/09/2026; o template mantém o texto que já tinha.
    */
   unidade?: string;
+  /** 31/12/2026 · dados do instrumento para o certificado, do cadastro. Ausente = não informado. */
+  classe?: string;
+  valorDivisao?: string;
+  resolucao?: string;
   origem?: OrigemCalibracao;
 }
 

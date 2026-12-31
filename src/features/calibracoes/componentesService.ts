@@ -35,6 +35,10 @@ export interface ComponenteCal {
   referencia?: string;
   /** Unidade dos pontos e das leituras. */
   unidade?: string;
+  /** 31/12/2026 · opcionais, impressos no certificado quando informados. */
+  classe?: string;
+  valorDivisao?: string;
+  resolucao?: string;
   /** Pontos de calibração (valores convencionais), em ordem crescente. */
   pontos?: string[];
   /** Pressão de ajuste da válvula (PSV) — vem da placa dela, não da rodada. */

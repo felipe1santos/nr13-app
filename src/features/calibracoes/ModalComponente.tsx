@@ -211,6 +211,18 @@ export default function ModalComponente({
                 <span>Dados técnicos — {definicaoDe(c.tipo).rotulo}</span>
               </div>
               <div className="mcomp-grid">
+                {([
+                  ['classe', 'Classe de exatidão', 'Ex: A1, B, D'],
+                  ['valorDivisao', 'Valor de uma divisão', 'Ex: 0,2'],
+                  ['resolucao', 'Resolução', 'Ex: 0,1'],
+                ] as const)
+                  .filter(([k]) => ehMedicaoPorPontos(c.tipo) || (k === 'classe' && ehChaveamento(c.tipo)))
+                  .map(([k, rotulo, ph]) => (
+                    <label key={k} className="mcomp-campo">
+                      <span>{rotulo} (opcional)</span>
+                      <input value={c[k] ?? ''} onChange={(e) => set(k, e.target.value)} placeholder={ph} />
+                    </label>
+                  ))}
                 {ehMedicaoPorPontos(c.tipo) ? (
                   <label className="mcomp-campo mcomp-campo-full">
                     <span>Pontos de calibração (padrão)</span>
