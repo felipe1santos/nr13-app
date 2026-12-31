@@ -850,6 +850,12 @@
 }
 .main { grid-row: 2; position: relative; }
 .main-content { position: relative; background: var(--page-cards); }
+/* JANELA ABERTA PASSA NA FRENTE DA BARRA DO TOPO (30/12/2026). A entrada suave da página
+   (`.nr-anim-in`, opacity com fill `both`) prende tudo o que está dentro numa camada só, abaixo da
+   .topbar (z 30): o z-index 1000 da janela não saía dali e a barra cobria o título e o ×. Sobe a
+   camada inteira, só enquanto há janela aberta; fica abaixo do ModalAviso (1200) e do menu do
+   celular (1400/1500). */
+.main-content > .route-wrapper:has(.fj-modal-overlay, [aria-modal="true"]) { position: relative; z-index: 1000; }
 @keyframes navBarra { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 
 /* Ripple (onda) */
